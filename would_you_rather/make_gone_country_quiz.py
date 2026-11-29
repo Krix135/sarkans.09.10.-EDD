@@ -194,6 +194,30 @@ def draw_flag(code):
     if code == "TA":                                         # Tanganyika
         return hstripes([(30, 160, 60), (252, 209, 22), black, (252, 209, 22), (30, 160, 60)],
                         fr=[0.375, 1 / 24, 1 / 6, 1 / 24, 0.375])[0]
+    if code == "BU":                                         # Burma 1974-2010 (fallback if not downloaded)
+        w, h = 900, 500
+        im = Image.new("RGBA", (w, h), (254, 0, 0, 255))
+        d = ImageDraw.Draw(im)
+        cw, ch = w / 2, h / 2
+        d.rectangle((0, 0, cw, ch), fill=(0, 0, 139, 255))
+        cx, cy = cw / 2, ch / 2
+        for k in range(14):                                  # 14 stars in a ring
+            a = 2 * math.pi * k / 14 - math.pi / 2
+            d.polygon(star_pts(cx + 0.37 * ch * math.cos(a), cy + 0.37 * ch * math.sin(a), 0.065 * ch, 90 + 0),
+                      fill=white + (255,))
+        teeth = []                                           # cogwheel with 14 teeth
+        for k in range(56):
+            a = 2 * math.pi * k / 56
+            rr = 0.25 * ch if (k // 2) % 2 == 0 else 0.205 * ch
+            teeth.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+        d.polygon(teeth, fill=white + (255,))
+        d.ellipse((cx - 0.15 * ch, cy - 0.15 * ch, cx + 0.15 * ch, cy + 0.15 * ch), fill=(0, 0, 139, 255))
+        d.line((cx, cy + 0.13 * ch, cx, cy - 0.1 * ch), fill=white + (255,), width=4)   # rice plant
+        for j in range(4):
+            yy = cy - 0.08 * ch + j * 0.045 * ch
+            d.ellipse((cx - 0.05 * ch, yy - 0.015 * ch, cx - 0.005 * ch, yy + 0.015 * ch), fill=white + (255,))
+            d.ellipse((cx + 0.005 * ch, yy - 0.015 * ch, cx + 0.05 * ch, yy + 0.015 * ch), fill=white + (255,))
+        return im
     if code in ("TZ", "CD"):                                 # diagonal-band flags
         w, h = 900, 600
         im = Image.new("RGBA", (w, h), ((0, 163, 221) if code == "TZ" else (0, 127, 255)) + (255,))
