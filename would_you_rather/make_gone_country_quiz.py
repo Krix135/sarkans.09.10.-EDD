@@ -86,6 +86,7 @@ EAST_GERMANY = [(12.0, 55.5), (12.0, 54.6), (11.45, 54.30), (11.05, 54.10), (10.
                 (10.30, 51.48), (10.00, 51.35), (10.15, 51.17), (10.05, 50.98), (10.00, 50.83), (10.00, 50.65),
                 (10.35, 50.48), (10.55, 50.34), (11.05, 50.32), (11.38, 50.52), (11.62, 50.40), (11.90, 50.42),
                 (12.10, 50.30), (12.10, 49.5), (16.0, 49.5), (16.0, 55.5)]
+SOUTH_VIETNAM = [(100.0, 16.9), (106.4, 16.95), (107.15, 17.12), (112.0, 17.12), (112.0, 5.0), (100.0, 5.0)]
 SOUTH_YEMEN = [(43.40, 12.60), (43.75, 12.85), (44.05, 13.15), (44.40, 13.55), (44.70, 13.75), (45.05, 13.90),
                (45.35, 14.15), (45.55, 14.55), (45.75, 14.95), (46.05, 15.35), (46.40, 15.70), (46.70, 16.30),
                (46.90, 17.20), (46.90, 20.0), (56.5, 20.0), (56.5, 10.0), (43.40, 10.0)]
@@ -110,12 +111,13 @@ ROUNDS = [
     dict(name="EAST GERMANY", years=(1949, 1990), capital="EAST BERLIN", kind="merge", pieces=[("EAST", "DDR")],
          partner=[("WEST GERMANY", "BRD")], flag="DD", now_flag="DE", info=("🤝", "MERGED INTO GERMANY"), tier="MEDIUM",
          prompt="Medium level!", said="East Germany! It joined West Germany.", sticker="😳"),
-    dict(name="ZAIRE", years=(1971, 1997), capital="KINSHASA", kind="rename", pieces=[("ZAIRE", "COD")], flag="ZR",
-         now_flag="CD", info=("✏", "NOW CALLED DR CONGO"), tier="MEDIUM", prompt="What was it called?",
-         said="Zah-eer! Now it's called D R Congo.", sticker="🤯"),
     dict(name="BURMA", years=(1948, 1989), capital="RANGOON", kind="rename", pieces=[("BURMA", "MMR")], flag="BU",
-         now_flag="MM", info=("✏", "NOW CALLED MYANMAR"), tier="MEDIUM", prompt="Do you remember this one?",
-         said="Burma! Now it's called Myanmar.", sticker="🔥"),
+         now_flag="MM", info=("✏", "NOW CALLED MYANMAR"), tier="MEDIUM", prompt="What was it called?",
+         said="Burma! Now it's called Myanmar.", sticker="🤯"),
+    dict(name="SOUTH VIETNAM", years=(1955, 1975), capital="SAIGON", kind="merge", pieces=[("SOUTH", "VSO")],
+         partner=[("NORTH VIETNAM", "VNO")], flag="VS", now_flag="VN", info=("🤝", "MERGED INTO VIETNAM"),
+         tier="MEDIUM", prompt="Do you remember this one?", said="South Vietnam! It joined North Vietnam.",
+         sticker="🔥"),
     dict(name="SERBIA AND MONTENEGRO", years=(2003, 2006), capital="BELGRADE", kind="split",
          pieces=[("SERBIA", ("SRB", "KOS")), ("MONTENEGRO", "MNE")], flag="CS",
          info=("✂", "SPLIT INTO SERBIA & MONTENEGRO"), tier="HARD", prompt="Hard level!",
@@ -191,6 +193,9 @@ def draw_flag(code):
             for x in (300, 600):
                 d.polygon(star_pts(x, 300, 80), fill=(0, 122, 61, 255))
         return im
+    if code == "VS":                                         # South Vietnam
+        return hstripes([(255, 218, 0), (218, 37, 29), (255, 218, 0), (218, 37, 29), (255, 218, 0), (218, 37, 29),
+                         (255, 218, 0)], fr=[1 / 3, 1 / 15, 1 / 15, 1 / 15, 1 / 15, 1 / 15, 1 / 3])[0]
     if code == "TA":                                         # Tanganyika
         return hstripes([(30, 160, 60), (252, 209, 22), black, (252, 209, 22), (30, 160, 60)],
                         fr=[0.375, 1 / 24, 1 / 6, 1 / 24, 0.375])[0]
@@ -281,6 +286,10 @@ class Geo:
             south = Polygon(SOUTH_YEMEN)
             ye = self.shape("YEM")
             return self.to_rings(ye.intersection(south) if spec == "YSU" else ye.difference(south))
+        if spec in ("VSO", "VNO"):
+            south = Polygon(SOUTH_VIETNAM)
+            vn = self.shape("VNM")
+            return self.to_rings(vn.intersection(south) if spec == "VSO" else vn.difference(south))
         if spec in ("TZM", "ZNZ"):
             rings = self.rings["TZA"]
             main = max(range(len(rings)), key=lambda i: len(rings[i]))
@@ -1294,7 +1303,8 @@ def make_cover(scenes, ui, path):
     cen, _ = rg.draw(im, r.gc, r.gR * 1.02, (540, 1060), lift=16, crack=0.9, spread=34, flag_a=1.0)
     im.alpha_composite(ui["shade"])
     intro = scenes[0]
-    for j, (k, x, y, rot) in enumerate([(1, 175, 1480, -10), (3, 540, 1560, 6), (4, 905, 1480, 10)]):
+    for j, (k, x, y, rot) in enumerate([(0, 860, 690, -9), (1, 175, 1480, -10), (3, 540, 1560, 6),
+                                        (4, 905, 1480, 10)]):
         paste_center(im, scaled(intro.flags[k], 0.85).rotate(rot, Image.BICUBIC, expand=True), x, y)
     paste_center(im, fit(rtext("COUNTRIES THAT", 116, stroke=11), 1000).rotate(-3, Image.BICUBIC, expand=True),
                  W / 2, 290)

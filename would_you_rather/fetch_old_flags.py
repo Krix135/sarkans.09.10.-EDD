@@ -21,9 +21,7 @@ UA = "FunnyQuizzShortsGenerator/1.0 (educational quiz video generator)"
 FLAGS = {   # code: Commons file name (all public domain)
     "SU": "Flag_of_the_Soviet_Union.svg",
     "DD": "Flag_of_East_Germany.svg",
-    "ZR": "Flag_of_Zaire.svg",
     "BU": "Flag_of_Myanmar_(1974–2010).svg",
-    "CD": "Flag_of_the_Democratic_Republic_of_the_Congo.svg",
 }
 
 
