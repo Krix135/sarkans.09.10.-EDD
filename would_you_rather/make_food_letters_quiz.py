@@ -258,15 +258,27 @@ class ColorCaptions(ml.Captions):
         base = len(self.items) * 2
         cols = [ink(wd, size, fill=CAP_COLS[(base + j) % len(CAP_COLS)], stroke=stroke, stroke_fill=(10, 10, 14))
                 for j, wd in enumerate(words)]
+        glows = [self.glow(c, CAP_COLS[(base + j) % len(CAP_COLS)]) for j, c in enumerate(cols)]
+        whites = [self.glow(c, (255, 255, 255), 0.45) for c in imgs]
         chars = [len(wd) + 1 for wd in words]
         ct = sum(chars)
         out, x, tt = [], 0.0, t0
-        for img, cimg, ch in zip(imgs, cols, chars):
+        for img, cimg, gl, wg, ch in zip(imgs, cols, glows, whites, chars):
             wd = (t1 - t0) * ch / ct
-            out.append((img, x, img.width, tt, tt + wd, cimg))
+            out.append((img, x, img.width, tt, tt + wd, cimg, gl, wg))
             x += img.width + gap
             tt += wd
         return (t0, t1, out, total, max(i.height for i in imgs))
+
+    @staticmethod
+    def glow(word_img, col, strength=1.0, m=34):
+        """A soft halo in the word's colour."""
+        a = Image.new("L", (word_img.width + 2 * m, word_img.height + 2 * m))
+        a.paste(word_img.getchannel("A"), (m, m))
+        a = a.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(14))
+        g = Image.new("RGBA", a.size, col + (0,))
+        g.putalpha(a.point(lambda v: min(255, int(v * 1.5 * strength))))
+        return g
 
     def draw(self, im, t, hold=0.35):
         act = None
@@ -279,21 +291,28 @@ class ColorCaptions(ml.Captions):
         if t >= t1 and any(o[0] <= t < o[1] for o in self.items if o is not act):
             return
         k = ease_out_back(clamp((t - t0) / 0.14), 2.0)
-        pad = 40
+        pad = 60
         lay = Image.new("RGBA", (int(total) + 2 * pad, hh + 2 * pad))
-        for img, x, w, w0, w1, cimg in words:
-            if t >= w0:                                       # spoken: colour, with a little pop
+        halo = Image.new("RGBA", lay.size)
+        pulse = 0.8 + 0.2 * math.sin(t * 9)
+        for img, x, w, w0, w1, cimg, gl, wg in words:
+            cx, cy = pad + x + img.width / 2, pad + hh / 2
+            if t >= w0:                                       # spoken: colour and a glow, with a little pop
                 pk = clamp((t - w0) / 0.16)
                 s = 1 + 0.22 * math.sin(math.pi * pk)
                 src = cimg
+                g = scaled(gl, s * (1 + 0.15 * (1 - pk)))
+                ga = min(1.0, pulse + 0.6 * (1 - pk))
             else:
-                s, src = 1.0, img
+                s, src, g, ga = 1.0, img, wg, 1.0
+            paste_center(halo, g, cx, cy, ga)
             sp = scaled(src, s)
-            lay.alpha_composite(sp, (int(pad + x + img.width / 2 - sp.width / 2), int(pad + hh / 2 - sp.height / 2)))
-        sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))            # soft drop shadow
-        sh.putalpha(lay.getchannel("A").point(lambda v: v * 150 // 255))
+            lay.alpha_composite(sp, (int(cx - sp.width / 2), int(cy - sp.height / 2)))
+        sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))            # soft drop shadow under the letters
+        sh.putalpha(lay.getchannel("A").point(lambda v: v * 120 // 255))
         out = Image.new("RGBA", (lay.width + 12, lay.height + 14))
-        out.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)), (8, 12))
+        out.alpha_composite(halo, (0, 0))
+        out.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)), (6, 9))
         out.alpha_composite(lay, (0, 0))
         paste_center(im, scaled(out, max(0.01, k)), W / 2, CAP_Y)
 
