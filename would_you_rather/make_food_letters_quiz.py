@@ -9,7 +9,8 @@ gaps where letters are missing and steam rising off it; the timer is a baguette 
 beat (crunch). On the drop the missing cookies fall into place with crumbs and a service bell, the food's
 emoji bursts out all over the screen, a chef's kiss pops up, and the word flies onto the order pad with
 its emoji and a check mark; then the plate slides away. Easy to genius; #8 is the "only 1%" one (red
-alert, kitchen fire along the bottom, longer countdown). Frame one already shows the #8 plate. About 46 seconds. A like
+alert, kitchen fire along the bottom, longer countdown). Music: our own tarantella arrangement of
+"Funiculì, Funiculà" (tarantella_music.py). Frame one already shows the #8 plate. About 46 seconds. A like
 note after round 3 and a bill with chef ratings and a PAID stamp that loops back to the start.
 
     python3 make_food_letters_quiz.py
@@ -35,6 +36,7 @@ import make_club_quiz as cq  # noqa: E402
 import make_minecraft_quiz as mq  # noqa: E402
 import make_missing_letters_quiz as ml  # noqa: E402
 import make_video as mv  # noqa: E402
+import tarantella_music as tm  # noqa: E402
 from make_map_quiz import join  # noqa: E402
 from make_map_quiz_crazy import beat_pulse, sfx_heartbeat, shake  # noqa: E402
 from make_missing_letters_quiz import ink, fit, tape, sticky, sfx_slap, sfx_scribble, float_cam, red_tints  # noqa: E402
@@ -819,6 +821,28 @@ class Ending(mv.Scene):
         return im
 
 
+def mix_audio(scenes, starts, total):
+    """SFX + narrator + our Funiculì, Funiculà tarantella (ducked under the voice)."""
+    n = int(total * SR) + SR
+    fx = np.zeros(n)
+    voice = np.zeros(n)
+    for sc, st in zip(scenes, starts):
+        for at, arr, g in sc.sounds:
+            i = int((st + at) * SR)
+            fx[i:i + len(arr)] += arr[: n - i] * g
+        for at, arr in sc.voices:
+            i = int((st + at) * SR)
+            voice[i:i + len(arr)] += arr[: n - i]
+    fx /= np.abs(fx).max() + 1e-9
+    env = mv.lowpass(np.abs(voice), 8)
+    duck = mv.lowpass(1 - 0.55 * np.clip(env / 0.05, 0, 1), 3)
+    mus = np.zeros(n)
+    m = tm.make_funiculi(total)
+    mus[:len(m)] = m
+    mix = np.tanh(1.1 * (0.62 * mus * duck + 0.55 * fx * (0.6 + 0.4 * duck) + voice)) / np.tanh(1.1)
+    return (np.clip(np.stack([mix, mix], 1), -1, 1) * 32767).astype(np.int16)
+
+
 def build(voice="am_adam", voice_pack=None):
     if voice_pack:
         tts = cq.Voices(voice_pack.split(","))
@@ -867,7 +891,7 @@ def main():
     ap.add_argument("--cover", action="store_true")
     ap.add_argument("--voice", default="am_adam")
     ap.add_argument("--voice-pack", default=None, help="comma-separated voice pack folders (lines.txt + 00.wav...)")
-    ap.add_argument("--music", default="phonk", choices=["phonk", "none"])
+    ap.add_argument("--music", default="funiculi", choices=["funiculi", "phonk", "none"])
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     a = ap.parse_args()
     quiet = a.cover
@@ -891,7 +915,8 @@ def main():
     for f in os.listdir(work):
         os.remove(os.path.join(work, f))
     wav = os.path.join(work, "audio.wav")
-    mv.write_wav(wav, mmq.mix_audio(scenes, starts, total, a.music))
+    mv.write_wav(wav, mix_audio(scenes, starts, total) if a.music == "funiculi"
+                 else mmq.mix_audio(scenes, starts, total, a.music))
     nframes = int(total * FPS)
     n = max(1, a.workers)
     bounds = [round(nframes * k / n) for k in range(n + 1)]
