@@ -3,7 +3,7 @@
 
 Part 2 of the missing-letters series (make_missing_letters_quiz.py), harder: 3 to 5 letters missing,
 tricky spellings. Everything happens on a red gingham tablecloth under a restaurant chalkboard sign. The
-narrator's words are swiped with a mustard highlighter on a receipt strip. The answers are written on a
+narrator's words appear as big outlined captions that turn bright colours as they are spoken. The answers are written on a
 waiter's order pad. Each round a plate slides across the table with the word spelt in alphabet cookies,
 gaps where letters are missing and steam rising off it; the timer is a baguette that gets bitten on every
 beat (crunch). On the drop the missing cookies fall into place with crumbs and a service bell, the food's
@@ -235,6 +235,68 @@ def gap_tile(s):
     d.rounded_rectangle((8, 8, w - 9, h - 9), 10, fill=(226, 226, 232, 160))
     paste_center(im, ink("?", int(s * 0.5), fill=(170, 170, 182)), w / 2, h / 2)
     return im
+
+
+CAP_COLS = [(255, 226, 60), (120, 240, 90), (80, 220, 255), (255, 110, 190), (255, 160, 50)]
+
+
+class ColorCaptions(ml.Captions):
+    """Big bold captions with a thick black outline: every word starts white and pops into a bright colour
+    as it is spoken."""
+
+    def layout(self, text, t0, t1, max_w=1010):
+        size = 92
+        while True:
+            words = text.split()
+            stroke = max(6, size // 11)
+            imgs = [ink(wd, size, fill=(255, 255, 255), stroke=stroke, stroke_fill=(10, 10, 14)) for wd in words]
+            gap = size * 0.24
+            total = sum(i.width for i in imgs) + gap * (len(imgs) - 1)
+            if total <= max_w or size <= 48:
+                break
+            size -= 4
+        base = len(self.items) * 2
+        cols = [ink(wd, size, fill=CAP_COLS[(base + j) % len(CAP_COLS)], stroke=stroke, stroke_fill=(10, 10, 14))
+                for j, wd in enumerate(words)]
+        chars = [len(wd) + 1 for wd in words]
+        ct = sum(chars)
+        out, x, tt = [], 0.0, t0
+        for img, cimg, ch in zip(imgs, cols, chars):
+            wd = (t1 - t0) * ch / ct
+            out.append((img, x, img.width, tt, tt + wd, cimg))
+            x += img.width + gap
+            tt += wd
+        return (t0, t1, out, total, max(i.height for i in imgs))
+
+    def draw(self, im, t, hold=0.35):
+        act = None
+        for it in self.items:
+            if it[0] <= t < it[1] + hold:
+                act = it
+        if act is None:
+            return
+        t0, t1, words, total, hh = act
+        if t >= t1 and any(o[0] <= t < o[1] for o in self.items if o is not act):
+            return
+        k = ease_out_back(clamp((t - t0) / 0.14), 2.0)
+        pad = 40
+        lay = Image.new("RGBA", (int(total) + 2 * pad, hh + 2 * pad))
+        for img, x, w, w0, w1, cimg in words:
+            if t >= w0:                                       # spoken: colour, with a little pop
+                pk = clamp((t - w0) / 0.16)
+                s = 1 + 0.22 * math.sin(math.pi * pk)
+                src = cimg
+            else:
+                s, src = 1.0, img
+            sp = scaled(src, s)
+            lay.alpha_composite(sp, (int(pad + x + img.width / 2 - sp.width / 2), int(pad + hh / 2 - sp.height / 2)))
+        sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))            # soft drop shadow
+        sh.putalpha(lay.getchannel("A").point(lambda v: v * 150 // 255))
+        out = Image.new("RGBA", (lay.width + 12, lay.height + 14))
+        out.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)), (8, 12))
+        out.alpha_composite(lay, (0, 0))
+        paste_center(im, scaled(out, max(0.01, k)), W / 2, CAP_Y)
+
 
 
 # ----------------------------------------------------------------------------
@@ -473,7 +535,7 @@ class Intro(mv.Scene):
     def __init__(self, ui, tts):
         super().__init__()
         self.ui = ui
-        self.caps = ml.Captions()
+        self.caps = ColorCaptions()
         t = 0.05
         for text, phrases in INTRO:
             clip = tts.say(text, speed=1.2) if tts else None
@@ -500,7 +562,6 @@ class Intro(mv.Scene):
         ui["pad"].draw(im, shown, [], None, T)
         kb = ease_out_back(clamp(t / 0.25), 1.5)
         paste_center(im, scaled(ui["sign"], (1.1 - 0.1 * kb) if t < 0.25 else 1.0), W / 2, BANNER_Y)
-        paste_center(im, ui["strip"], W / 2, CAP_Y)
         out_k = clamp((t - (self.dur - 0.32)) / 0.3)
         ui["steam"].draw(im, T, PLATE_C[0], 1 - out_k)
         draw_plate(im, self.puz.image(0.0, beat_pulse(T)), t + 0.3, out_k, beat_pulse(T), -1.5)
@@ -533,7 +594,7 @@ class Round(mv.Scene):
         self.dur = (guess + POST) * B
         self.puz = Puzzle(word, pat, ui["plate"])
         self.rot = -1.5 if idx % 2 else 1.5
-        self.caps = ml.Captions()
+        self.caps = ColorCaptions()
         prompt = f"Number {NUM_WORDS[idx]}!" + (" Only one percent get this!" if self.last else "")
         phrases = [f"NUMBER {idx + 1}"] + (["ONLY 1% GET THIS!"] if self.last else [])
         v_q = tts.say(prompt, speed=1.2) if tts else None
@@ -602,7 +663,6 @@ class Round(mv.Scene):
         ck = (self.idx, clamp((rv - FLY_AT - 0.42) / 0.2)) if landed else None
         ui["pad"].draw(im, None, done, None if landed else self.idx, T, ck)
         paste_center(im, ui["sign"], W / 2, BANNER_Y)
-        paste_center(im, ui["strip"], W / 2, CAP_Y)
         pulse = beat_pulse(T)
         for b in self.count_beats:
             tb = t - b * B
@@ -680,7 +740,7 @@ class Ending(mv.Scene):
     def __init__(self, ui, intro, tts):
         super().__init__()
         self.ui, self.intro = ui, intro
-        self.caps = ml.Captions()
+        self.caps = ColorCaptions()
         clip = tts.say(END[0], speed=1.15) if tts else None
         ln = len(clip) / SR if clip is not None else 2.0
         if clip is not None:
@@ -721,7 +781,6 @@ class Ending(mv.Scene):
         im = ui["table"].copy()
         ui["pad"].draw(im, None, list(range(len(WORDS))), None, T)
         paste_center(im, ui["sign"], W / 2, BANNER_Y)
-        paste_center(im, ui["strip"], W / 2, CAP_Y)
         draw_plate(im, self.bill, t, 0.0, beat_pulse(T), -1.5)
         ks = clamp((t - 0.9) / 0.12)
         if ks > 0:
