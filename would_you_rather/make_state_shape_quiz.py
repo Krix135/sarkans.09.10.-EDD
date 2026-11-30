@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""""GUESS THE US STATE BY ITS SHAPE (only 1% get #10)" Short (1080x1920), under a minute, no intro, real
+""""GUESS THE US STATE BY ITS SHAPE (only 1% get #7)" Short (1080x1920), under a minute, no intro, real
 earth colours.
 
 Frame one is already round 1. Each state drops in as a chunk of land: real terrain colours on top (desert
@@ -8,7 +8,7 @@ and rock layers down its sides, over a deep ocean with drifting clouds, under a 
 reticle. Clues unlock on the beat: an emoji hint, the letter-count tiles, then the first letter. On the
 drop the chunk spins and its colours come alive, the name flips in with golden sparks, then the map of the
 USA appears and the state flies into its slot with a click: the parchment map fills with real colour a
-little more every round. A fun fact and a (made-up, for fun) "% got it" poll follow. #10 is the "only 1%"
+little more every round. A fun fact and a (made-up, for fun) "% got it" poll follow. #7 is the "only 1%"
 one: a red-alert round with a longer countdown, and the twist that the rectangle everyone calls Colorado is
 Wyoming (the tiles show 7 letters, not 8). One like call-out after round 3, a quick score screen where the
 whole map turns to colour, and a loop back to the start. Borders: Natural Earth 1:10m states with lakes
@@ -79,25 +79,20 @@ CONFETTI = [(96, 150, 70), (204, 176, 120), (240, 210, 120), WHITE, (160, 112, 7
 
 ROUNDS = [  # state, hint emoji, hint, fact emoji, fact, "% got it" (made up, for fun), tier, prompt, spoken, sticker
     ("Florida", "🐊", "ALLIGATORS", "🏖", "the longest coastline in the lower 48", 97, "EASY",
-     "Guess the state! Only one percent get number ten!", "Florida!", "😎"),
+     "Guess the state! Only one percent get number seven!", "Florida!", "😎"),
     ("Texas", "🤠", "COWBOYS", "⭐", "it was its own country for 9 years", 95, "EASY", "Next one!", "Texas!", "🔥"),
-    ("California", "🎬", "HOLLYWOOD", "🌲", "home to the tallest trees on Earth", 91, "EASY", "Too easy?",
-     "California!", "🤔"),
     ("Michigan", "🚗", "MOTOR CITY", "🖐", "locals use their hand as a map", 84, "MEDIUM", "Medium level!",
-     "Michigan!", "😳"),
+     "Michigan!", "🤔"),
     ("Louisiana", "🎷", "JAZZ", "⛪", "it has parishes instead of counties", 72, "MEDIUM", "Think fast!",
      "Louisiana!", "🤯"),
-    ("Idaho", "🥔", "POTATOES", "🥔", "it grows about a third of America's potatoes", 58, "MEDIUM", "This one?",
-     "Idaho!", "🔥"),
     ("Oklahoma", "🌪", "TORNADOES", "🏜", "its panhandle was once called No Man's Land", 44, "HARD", "Hard level!",
      "Oklahoma!", "😱"),
-    ("Maryland", "🦀", "CRABS", "📏", "only 1.8 miles wide at its narrowest point", 23, "HARD", "No way!",
-     "Maryland!", "💀"),
     ("West Virginia", "⛏", "COAL MINES", "⛰", "the only state fully inside the Appalachians", 9, "INSANE",
      "Insane level!", "West Virginia!", "🧠"),
     ("Wyoming", "🌋", "YELLOWSTONE", "🐎", "fewer people than any other state", 1, "IMPOSSIBLE",
-     "Number ten! Only one percent get this!", "Wyoming! Not Colorado!", "👑"),
+     "Number seven! Only one percent get this!", "Wyoming! Not Colorado!", "👑"),
 ]
+GUESS = 11                           # beats from the shape appearing to the answer (about 5 seconds)
 END_LINE = "Comment your score!"
 
 
@@ -597,10 +592,9 @@ class Round(mv.Scene):
         v_a = tts.say(said, speed=1.12) if tts else None
         q_len = len(v_q) / SR if v_q is not None else 1.0
         n = 5 if self.last else 3
-        c0 = max(2, math.ceil((0.1 + q_len + 0.15) / B) - n)  # the answer never talks over the question
-        self.count_beats = list(range(c0, c0 + n))
-        self.reveal = (c0 + n) * B
-        self.c1, self.c3 = self.count_beats[0] * B, self.count_beats[-2] * B
+        self.count_beats = list(range(GUESS - n, GUESS))   # 5 seconds to guess, 3-2-1 (5-4-3-2-1 for the last)
+        self.reveal = GUESS * B
+        self.c1, self.c3 = 4 * B, (GUESS - 3) * B            # the hint, then the first letter
         self.cta_at = 1.5
         self.dur = math.ceil((self.reveal + POST) / B) * B
         if self.cta:
@@ -622,7 +616,7 @@ class Round(mv.Scene):
         while rfont(fs).getlength(fact) > 820 and fs > 28:
             fs -= 1
         self.fact = chip(fem, fact, SAND, size=fs)
-        self.opener = chip("💀", "ONLY 1% GET #10", EARTH_RED, fill=(255, 150, 120)) if self.first else None
+        self.opener = chip("💀", f"ONLY 1% GET #{len(ROUNDS)}", EARTH_RED, fill=(255, 150, 120)) if self.first else None
         self.sticker = emoji(stick, 140)
         self.tcol, e = TIERS[tier]
         self.count = rtext(f"{idx}/{len(ROUNDS)}", 46, fill=GOLD if self.last else WHITE, stroke=5)
@@ -635,7 +629,7 @@ class Round(mv.Scene):
         self.banner = None
         if self.level_up:
             if self.last:
-                self.banner = fit(join(rtext("#10: ONLY 1% GET THIS", 84, fill=(255, 110, 80), stroke=10),
+                self.banner = fit(join(rtext(f"#{len(ROUNDS)}: ONLY 1% GET THIS", 84, fill=(255, 110, 80), stroke=10),
                                        emoji("💀", 90)), 1010)
             else:
                 self.banner = join(rtext(f"{tier}!", 100, fill=self.tcol, stroke=10), emoji(e, 96))
@@ -659,7 +653,7 @@ class Round(mv.Scene):
         self.sounds += [(0.0, mv.sfx_whoosh(0.4), 0.8), (0.03, mq.sfx_boom(), 0.7), (0.3, sfx_slot(), 0.6)]
         self.sounds += [(self.c1, mv.sfx_pop(), 0.8), (self.c1, mv.sfx_whoosh(0.3), 0.5),
                         (self.c3, mq.sfx_pling(), 0.6), (self.c3, mv.sfx_click(), 0.8)]
-        for b in range(1, self.count_beats[0]):
+        for b in range(2, self.count_beats[0], 2):
             self.sounds.append((b * B, sfx_scan(), 0.25))
         for j, b in enumerate(self.count_beats):
             self.sounds.append((b * B, mq.sfx_tock(high=j == n - 1), 0.9))
@@ -914,12 +908,12 @@ class Ending(mv.Scene):
     def __init__(self, ui, first, tts):
         super().__init__()
         self.ui, self.first = ui, first
-        self.dur = 7 * B
+        self.dur = 6 * B
         logo = Image.open(brand.round_logo()).convert("RGBA").resize((120, 120), Image.LANCZOS)
         self.brand = join(logo, rtext(brand.NAME, 60, stroke=6), gap=18)
         self.title = rtext("HOW MANY?", 124, fill=GOLD, stroke=11)
-        tiers = [("0-3", "Tourist", "📸"), ("4-5", "Road tripper", "🚗"), ("6-7", "Truck driver", "🚚"),
-                 ("8-9", "Map nerd", "🤓"), ("10", "The 1%", "👑")]
+        tiers = [("0-2", "Tourist", "📸"), ("3-4", "Road tripper", "🚗"), ("5", "Truck driver", "🚚"),
+                 ("6", "Map nerd", "🤓"), ("7", "The 1%", "👑")]
         self.rows = []
         for i, (sc, label, e) in enumerate(tiers):
             colr = GOLD if i == 4 else WHITE
@@ -1008,7 +1002,7 @@ def make_cover(scenes, ui, path):
                  .rotate(-3, Image.BICUBIC, expand=True), W / 2, 260)
     paste_center(im, fit(rtext("BY ITS SHAPE", 120, fill=GOLD, stroke=11), 1000).rotate(2, Image.BICUBIC, expand=True),
                  W / 2, 410)
-    paste_center(im, fit(join(rtext("ONLY 1% GET #10", 116, fill=(255, 110, 80), stroke=12), emoji("💀", 106),
+    paste_center(im, fit(join(rtext(f"ONLY 1% GET #{len(ROUNDS)}", 116, fill=(255, 110, 80), stroke=12), emoji("💀", 106),
                               gap=10), 1010).rotate(-2, Image.BICUBIC, expand=True), W / 2, 1640)
     im.convert("RGB").save(path, quality=92)
     print(path)
