@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""""GUESS THE 10 FOODS BY THEIR MISSING LETTERS" Short (1080x1920), maximum edit, restaurant look.
+""""GUESS THE 8 FOODS BY THEIR MISSING LETTERS" Short (1080x1920), maximum edit, restaurant look.
 
 Part 2 of the missing-letters series (make_missing_letters_quiz.py), harder: 3 to 5 letters missing,
 tricky spellings. Everything happens on a red gingham tablecloth under a restaurant chalkboard sign. The
@@ -8,8 +8,8 @@ waiter's order pad. Each round a plate slides across the table with the word spe
 gaps where letters are missing and steam rising off it; the timer is a baguette that gets bitten on every
 beat (crunch). On the drop the missing cookies fall into place with crumbs and a service bell, the food's
 emoji bursts out all over the screen, a chef's kiss pops up, and the word flies onto the order pad with
-its emoji and a check mark; then the plate slides away. Easy to genius; #10 is the "only 1%" one (red
-alert, kitchen fire along the bottom, longer countdown). Frame one already shows the #10 plate. A like
+its emoji and a check mark; then the plate slides away. Easy to genius; #8 is the "only 1%" one (red
+alert, kitchen fire along the bottom, longer countdown). Frame one already shows the #8 plate. About 46 seconds. A like
 note after round 3 and a bill with chef ratings and a PAID stamp that loops back to the start.
 
     python3 make_food_letters_quiz.py
@@ -57,7 +57,7 @@ BANNER_Y = 172
 CAP_Y = 330
 PLATE_C = (540, 575)
 BREAD_Y = 790
-LIST_X, LIST_Y0, LIST_DY = 64, 905, 84
+LIST_X, LIST_Y0, LIST_DY = 64, 915, 98
 PAD_BOX = (24, 820, 736, 1720)
 SIDE_C = (895, 1080)
 GUESS = 7
@@ -70,20 +70,20 @@ ml.PEN = PEN
 WORDS = [  # word, shown pattern, tier, emoji
     ("PIZZA", "P_ZZ_", "EASY", "🍕"),
     ("BURGER", "B_RG_R", "EASY", "🍔"),
-    ("PANCAKE", "P_NC_K_", "EASY", "🥞"),
     ("CHOCOLATE", "CH_C_L_T_", "MEDIUM", "🍫"),
     ("BROCCOLI", "BR_CC_L_", "MEDIUM", "🥦"),
-    ("SPAGHETTI", "SP_GH_TT_", "MEDIUM", "🍝"),
     ("AVOCADO", "_V_C_D_", "HARD", "🥑"),
     ("CROISSANT", "CR__SS_NT", "HARD", "🥐"),
     ("QUESADILLA", "Q_ES_D_LL_", "INSANE", "🫓"),
     ("RATATOUILLE", "R_T_T_U_LL_", "GENIUS", "🍆"),
 ]
+N = len(WORDS)
+NW = ml.NUM_WORDS[N - 1]                    # "eight"
 TIER_COL = ml.TIER_COL
 NUM_WORDS = ml.NUM_WORDS
-INTRO = [("Can you guess these ten foods from their missing letters?",
-          ["CAN YOU GUESS", "THESE 10 FOODS", "FROM THEIR MISSING LETTERS?"]),
-         ("Only a real chef gets ten out of ten!", ["ONLY A REAL CHEF", "GETS 10 OUT OF 10!"]),
+INTRO = [(f"Can you guess these {NW} foods from their missing letters?",
+          ["CAN YOU GUESS", f"THESE {N} FOODS", "FROM THEIR MISSING LETTERS?"]),
+         (f"Only a real chef gets {NW} out of {NW}!", ["ONLY A REAL CHEF", f"GETS {N} OUT OF {N}!"]),
          ("Let's go!", ["LET'S GO!"])]
 END = ("How many did you get? Comment below!", ["HOW MANY", "DID YOU GET?", "COMMENT BELOW!"])
 
@@ -123,9 +123,9 @@ def tablecloth():
     pd.rectangle((0, 0, pad.width, 64), fill=(208, 232, 206, 255))
     hdr = ink("GUEST CHECK", 40, fill=GREEN_INK)
     paste_center(pad, hdr, 150 + hdr.width / 2 - 120, 34)
-    paste_center(pad, ink("No. 010", 34, fill=RED), pad.width - 110, 34)
-    for i in range(10):
-        y = LIST_Y0 - y0 + i * LIST_DY + 34
+    paste_center(pad, ink(f"No. 00{N}", 34, fill=RED), pad.width - 110, 34)
+    for i in range(N):
+        y = LIST_Y0 - y0 + i * LIST_DY + 38
         pd.line((0, y, pad.width, y), fill=PAD_LINE + (255,), width=3)
     pd.line((112, 64, 112, pad.height), fill=PAD_LINE + (255,), width=3)
     for x in range(0, pad.width, 16):                         # the torn-off top edge
@@ -138,7 +138,7 @@ def tablecloth():
 
 def chalk_sign():
     """The restaurant's chalkboard sign: dark board, wooden frame, chalk letters."""
-    l1 = ink("GUESS THE 10 FOODS", 72, fill=(248, 248, 240))
+    l1 = ink(f"GUESS THE {N} FOODS", 72, fill=(248, 248, 240))
     l2 = join(ink("BY THEIR MISSING LETTERS", 50, fill=MUSTARD), emoji("🍕", 54), gap=10)
     w = max(l1.width, l2.width) + 90
     h = l1.height + l2.height + 56
@@ -396,10 +396,10 @@ class OrderPad:
     """The answers, written on the waiter's order pad with the food's emoji and a check."""
 
     def __init__(self):
-        self.nums = [ink(f"{i + 1})", 62, fill=PEN) for i in range(len(WORDS))]
+        self.nums = [ink(f"{i + 1})", 68, fill=PEN) for i in range(len(WORDS))]
         self.words = []
         for w, _, _, e in WORDS:
-            t = ink(w, 62 if len(w) < 10 else 56, fill=(28, 60, 160))
+            t = ink(w, 68 if len(w) < 10 else 62, fill=(28, 60, 160))
             self.words.append(join(t, emoji(e, 54), gap=10))
 
     def pos(self, i):
@@ -410,7 +410,7 @@ class OrderPad:
             k = shown_nums[i] if shown_nums is not None else 1.0
             if k <= 0.01:
                 continue
-            x, y = LIST_X + 6 + (6 if i == 9 else 0), LIST_Y0 + i * LIST_DY
+            x, y = LIST_X + 6, LIST_Y0 + i * LIST_DY
             if active == i:
                 hl = Image.new("RGBA", (124, 70), MUSTARD + (int(140 + 70 * beat_pulse(T)),))
                 paste_center(im, hl, x + 4, y + 2)
@@ -485,18 +485,18 @@ class Intro(mv.Scene):
         self.dur = math.ceil((t + 0.25) / B) * B
         w, pat, _, _ = WORDS[-1]
         self.puz = Puzzle(w, pat, ui["plate"])
-        self.tag = join(ink("#10", 64, fill=(255, 255, 255), stroke=6, stroke_fill=RED), emoji("💀", 60),
+        self.tag = join(ink(f"#{N}", 64, fill=(255, 255, 255), stroke=6, stroke_fill=RED), emoji("💀", 60),
                         ink("ONLY 1% GET IT", 46, fill=(255, 255, 255), stroke=5, stroke_fill=RED), gap=10)
         self.sounds += [(0.0, sfx_slide(), 0.9), (0.05, sfx_clink(), 0.8), (0.0, mq.sfx_boom(), 0.9),
                         (self.dur - 0.32, sfx_slide(), 0.8), (self.dur - 0.3, mv.sfx_whoosh(0.4), 0.7)]
-        for i in range(10):
-            self.sounds.append((0.35 + 0.11 * i, mv.sfx_pop(), 0.5))
+        for i in range(N):
+            self.sounds.append((0.35 + 0.13 * i, mv.sfx_pop(), 0.5))
 
     def render(self, t):
         T = self.t0 + t
         ui = self.ui
         im = ui["table"].copy()
-        shown = [clamp((t - 0.35 - 0.11 * i) / 0.2) for i in range(10)]
+        shown = [clamp((t - 0.35 - 0.13 * i) / 0.2) for i in range(N)]
         ui["pad"].draw(im, shown, [], None, T)
         kb = ease_out_back(clamp(t / 0.25), 1.5)
         paste_center(im, scaled(ui["sign"], (1.1 - 0.1 * kb) if t < 0.25 else 1.0), W / 2, BANNER_Y)
@@ -556,7 +556,7 @@ class Round(mv.Scene):
         self.burst = Burst(em, idx * 13, PLATE_C[0], PLATE_C[1])
         self.banner = None
         if self.last:
-            self.banner = fit(join(ink("#10: ONLY 1% GET THIS", 76, fill=(255, 255, 255), stroke=7, stroke_fill=RED),
+            self.banner = fit(join(ink(f"#{N}: ONLY 1% GET THIS", 76, fill=(255, 255, 255), stroke=7, stroke_fill=RED),
                                    emoji("💀", 80), gap=10), 1010)
         self.cta = None
         if idx == 3:
@@ -692,8 +692,8 @@ class Ending(mv.Scene):
         bx, by = 40, 40
         bd.rectangle((bx, by, bx + 960, by + 62), fill=(40, 44, 42, 255))
         paste_center(bill, ink("YOUR BILL: HOW MANY DID YOU GET?", 40, fill=(255, 255, 255)), bx + 480, by + 32)
-        rows = [("10", "MICHELIN CHEF", "⭐"), ("8-9", "HEAD CHEF", "👨‍🍳"), ("5-7", "LINE COOK", "🍳"),
-                ("0-4", "BURNT TOAST", "🍞")]
+        rows = [("8", "MICHELIN CHEF", "⭐"), ("6-7", "HEAD CHEF", "👨‍🍳"), ("4-5", "LINE COOK", "🍳"),
+                ("0-3", "BURNT TOAST", "🍞")]
         for i, (sc, g, e) in enumerate(rows):
             x = bx + 40 + (i % 2) * 470
             y = by + 118 + (i // 2) * 100
@@ -763,7 +763,7 @@ def make_cover(scenes, ui, path):
     im = ui["table"].copy()
     pad = ui["pad"]
     pad.draw(im, None, [0, 1, 2], None, 0.0)
-    for i in range(3, 10):
+    for i in range(3, N):
         x, y = pad.pos(i)
         im.alpha_composite(ink("?", 62, fill=(150, 170, 150)), (int(x), int(y - 36)))
     paste_center(im, ui["sign"], W / 2, BANNER_Y)
@@ -771,11 +771,11 @@ def make_cover(scenes, ui, path):
     puz = Puzzle(w, pat, ui["plate"])
     ui["steam"].draw(im, 1.3, PLATE_C[0])
     paste_center(im, scaled(puz.image(0.0), 1.03).rotate(-2, Image.BICUBIC, expand=True), PLATE_C[0], PLATE_C[1] + 10)
-    tag = join(ink("#10", 86, fill=(255, 255, 255), stroke=8, stroke_fill=RED), emoji("💀", 80),
+    tag = join(ink(f"#{N}", 86, fill=(255, 255, 255), stroke=8, stroke_fill=RED), emoji("💀", 80),
                ink("ONLY 1% GET IT", 62, fill=(255, 255, 255), stroke=7, stroke_fill=RED), gap=10)
     paste_center(im, fit(tag, 1000).rotate(3, Image.BICUBIC, expand=True), W / 2, 335)
     paste_center(im, emoji("👨‍🍳", 220).rotate(-8, Image.BICUBIC, expand=True), 890, 1120)
-    big = ink("10/10?", 116, fill=(255, 255, 255), stroke=9, stroke_fill=RED)
+    big = ink(f"{N}/{N}?", 116, fill=(255, 255, 255), stroke=9, stroke_fill=RED)
     paste_center(im, big.rotate(8, Image.BICUBIC, expand=True), 850, 1400)
     ui["bread"].draw(im, 0.4)
     im.convert("RGB").save(path, quality=92)
