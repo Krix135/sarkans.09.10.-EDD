@@ -122,8 +122,7 @@ EPISODES = {  # rounds, part, file name, cover round, intro phrases
     3: (ROUNDS_3, None, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Only one percent get number seven!")),
 }
 EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
-    3: dict(post=5, cta=4, end=8, only1=True, globe=True, ending=False,
-            map=dict(LAND=(44, 56, 104), BORDER=(96, 116, 180), OCEAN=(8, 12, 38), SHALLOW=(30, 44, 110))),
+    3: dict(post=5, cta=4, end=8, only1=True, globe=True, ending=False, cmap=True),
 }
 POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE = 6, 5, 10, False, False
 MAP_CMAP, ENDING = False, True     # globe mode: colour every country; whether there is a score screen at the end
@@ -820,6 +819,8 @@ def make_cover(scenes, ui, path):
     r = scenes[1 + COVER]                                    # a striking outline (Vietnam, Iceland)
     if GLOBE:
         im = ui["globe"].render(r.gc, r.gR * 1.05, OC)
+        if MAP_CMAP:
+            ui["cmap"].draw(im, r.gc, r.gR * 1.05, OC, None, 0.85, 0.0)
         im.alpha_composite(ui["shade"])
         r.gol.draw(im, r.gc, r.gR * 1.05, OC, 1.0, 0.7, 1.0, True)
     else:
