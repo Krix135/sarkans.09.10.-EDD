@@ -122,18 +122,20 @@ EPISODES = {  # rounds, part, file name, cover round, intro phrases
     3: (ROUNDS_3, 3, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Part three!")),
 }
 EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
-    3: dict(post=5, cta=4, end=8, only1=True),
+    3: dict(post=5, cta=4, end=8, only1=True, spin=True),
 }
-POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = 6, 5, 10, False
+POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, SPIN = 6, 5, 10, False, False
+SPIN_AT, SPIN_LEN, SPIN_DEG = 0.45, 0.9, 140      # the reveal: the globe spins in from space to the country
 PART, NAME, COVER, INTRO_WORDS = EPISODES[1][1:]
 
 
 def set_episode(ep):
-    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1
+    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, SPIN
     ROUNDS, PART, NAME, COVER, INTRO_WORDS = EPISODES[ep]
     o = EPISODE_OPTS.get(ep, {})
     POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = o.get("post", 6), o.get("cta", 5), o.get("end", 10), \
         o.get("only1", False)
+    SPIN = o.get("spin", False)
 
 
 def fit(im, max_w=920):
@@ -371,8 +373,15 @@ class Round(mv.Scene):
         self.sounds.append((self.reveal - 1.2 * B, mv.sfx_riser(1.2 * B), 0.6))
         rv0 = self.reveal
         self.sounds += [(rv0, mq.sfx_boom(), 1.0), (rv0, mv.sfx_ding(), 1.0), (rv0 + 0.05, mq.sfx_pling(), 0.6),
-                        (rv0 + 0.7, mv.sfx_whoosh(0.8), 0.7), (rv0 + 0.75, mq.sfx_boom(), 0.4),
                         (self.dur - 0.3, mv.sfx_whoosh(0.4), 0.6)]
+        if SPIN:                                             # whoosh into space, spin, land on the country
+            self.sounds += [(rv0 + SPIN_AT - 0.05, mv.sfx_whoosh(SPIN_LEN), 0.9),
+                            (rv0 + SPIN_AT, mq.sfx_glitch(), 0.35), (rv0 + SPIN_AT + 0.1, mv.sfx_riser(SPIN_LEN - 0.1), 0.4),
+                            (rv0 + SPIN_AT + SPIN_LEN, mq.sfx_boom(), 0.7),
+                            (rv0 + SPIN_AT + SPIN_LEN + 0.02, mq.sfx_pling(), 0.6),
+                            (rv0 + SPIN_AT + SPIN_LEN + 0.05, mv.sfx_pop(), 0.6)]
+        else:
+            self.sounds += [(rv0 + 0.7, mv.sfx_whoosh(0.8), 0.7), (rv0 + 0.75, mq.sfx_boom(), 0.4)]
         for i in range(len(self.tiles.pos)):
             self.sounds.append((rv0 + 0.07 + 0.035 * i, mv.sfx_click(), 0.5))
         if tts:
@@ -420,7 +429,36 @@ class Round(mv.Scene):
             im.alpha_composite(ui["vig"][int(10 * (0.35 + 0.65 * beat_pulse(T)))])
         # the map fades in around the shape and the camera pulls back to show where it is
         ga = clamp((rv - 0.7) / 0.35) if rv > 0 else 0.0
-        if ga > 0:
+        if SPIN:                                             # ...or the globe spins in from space
+            ga = clamp((rv - SPIN_AT) / 0.12) if rv > 0 else 0.0
+            if ga > 0:
+                ol = self.ol
+                t2 = rv - SPIN_AT
+                k = ease_in_out(clamp(t2 / SPIN_LEN))
+                lon_c = math.degrees(math.atan2(ol.c[1], ol.c[0]))
+                lat_c = math.degrees(math.asin(max(-1.0, min(1.0, float(ol.c[2])))))
+                drift = 7 * max(0.0, t2 - SPIN_LEN)              # it keeps turning slowly after landing
+                c = G.unit(lon_c - SPIN_DEG * (1 - k) + drift, lat_c * (0.35 + 0.65 * k))
+                R_end = ol.R * 0.45
+                R = math.exp(math.log(420) + (math.log(R_end) - math.log(420)) * k)
+                R *= 1 - 0.06 * clamp((t2 - SPIN_LEN) / 1.5)
+                hl = clamp((t2 - SPIN_LEN + 0.25) / 0.2)
+                lift = 14 * ease_out_back(clamp((t2 - SPIN_LEN + 0.1) / 0.3))
+                gim = ui["globe"].render(c, R, OC, ol.keep if hl > 0 else None, hl, self.flag, 0.95 * hl, lift=lift)
+                ui["cmap"].draw(gim, c, R, OC, self.target if hl > 0 else None, 0.75 * (1 - 0.3 * hl), 0.0, lift=lift)
+                blur = 0.55 * (1 - clamp(abs(k - 0.5) * 2)) if t2 < SPIN_LEN else 0.0
+                if blur > 0.01:
+                    gim = mm.zoom_blur(gim, blur)
+                gim.alpha_composite(ui["shade"])
+                if ga < 1:
+                    gim.putalpha(gim.getchannel("A").point(lambda v, a=ga: int(v * a)))
+                im.alpha_composite(gim)
+                if t2 < 0.4:
+                    im.alpha_composite(cq.speed_lines(1 - t2 / 0.4, self.idx + 3, OC))
+            ga_map = 0.0
+        else:
+            ga_map = ga
+        if ga_map > 0:
             ol = self.ol
             k = ease_in_out(clamp((rv - 0.85) / 1.0))
             R = ol.R * math.exp(math.log(0.42) * k)
@@ -511,8 +549,12 @@ class Round(mv.Scene):
             im = shake(im, 30 * (1 - rv / 0.35) if rv < 0.35 else 0, t)
             if rv < 0.18:
                 im = rgb_split(im, 16 * (1 - rv / 0.18))
-            if 0.7 < rv < 0.8:                               # a whip as the map arrives
+            if not SPIN and 0.7 < rv < 0.8:                  # a whip as the map arrives
                 im = rgb_split(mm.zoom_blur(im, 0.5 * (1 - (rv - 0.7) / 0.1)), 10)
+            if SPIN and SPIN_AT < rv < SPIN_AT + 0.12:       # a whip into space
+                im = rgb_split(mm.zoom_blur(im, 0.6 * (1 - (rv - SPIN_AT) / 0.12)), 14)
+            if SPIN and SPIN_LEN + SPIN_AT < rv < SPIN_LEN + SPIN_AT + 0.25:   # the landing
+                im = shake(im, 18 * (1 - (rv - SPIN_AT - SPIN_LEN) / 0.25), t + 3)
         else:
             for b in self.count_beats:
                 tb = t - b * B
