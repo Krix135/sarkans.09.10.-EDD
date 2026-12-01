@@ -14,6 +14,7 @@ Borders: Natural Earth (public domain). Flags: public domain.
     python3 make_outline_quiz.py --cover
     python3 make_outline_quiz.py --episode 2      # part 2: new outlines
     python3 make_outline_quiz.py --episode 2 --no-intro    # starts straight on round 1
+    python3 make_outline_quiz.py --episode 3 --no-intro    # part 3: 7 countries, about 45 s
 """
 
 import argparse
@@ -101,16 +102,38 @@ ROUNDS_2 = [  # none of these were in the earlier shape or outline videos
     ("PNG", "PG", "PAPUA NEW GUINEA", "over 800 languages are spoken here", "🗣", "BONUS", "Bonus! Only one percent!",
      "Papua New Guinea!", "👑"),
 ]
+ROUNDS_3 = [  # a short part (about 45 s, no intro): 7 countries, #7 is the "only 1%" one
+    ("IND", "IN", "INDIA", "it has 22 official languages", "🗣", "EASY", "Guess the country by its outline!",
+     "India!", "😎"),
+    ("JPN", "JP", "JAPAN", "it's made of over 14,000 islands", "🏝", "EASY", "Next!", "Japan!", "🔥"),
+    ("AUS", "AU", "AUSTRALIA", "it's wider than the Moon", "🌕", "EASY", "Too easy?", "Australia!", "🤔"),
+    ("NOR", "NO", "NORWAY", "its coastline could wrap around the Earth 2.5 times", "🌊", "MEDIUM", "Think fast!",
+     "Norway!", "😳"),
+    ("THA", "TH", "THAILAND", "its shape looks like an elephant's head", "🐘", "MEDIUM", "Ooh, tricky!",
+     "Thailand!", "🤯"),
+    ("HRV", "HR", "CROATIA", "Dalmatian dogs are named after a part of it", "🐕", "HARD", "Hard level!",
+     "Croatia!", "😱"),
+    ("MWI", "MW", "MALAWI", "its lake has more kinds of fish than any other lake", "🐟", "IMPOSSIBLE",
+     "Number seven! Only one percent get this!", "Malawi!", "👑"),
+]
 EPISODES = {  # rounds, part, file name, cover round, intro phrases
     1: (ROUNDS_1, None, "outline_quiz", 4, ("Guess the country", "by its outline!", "Ninety-nine percent fail!")),
     2: (ROUNDS_2, 2, "outline_quiz_2", 6, ("Guess the country", "by its outline!", "Part two!")),
+    3: (ROUNDS_3, 3, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Part three!")),
 }
+EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
+    3: dict(post=5, cta=4, end=8, only1=True),
+}
+POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = 6, 5, 10, False
 PART, NAME, COVER, INTRO_WORDS = EPISODES[1][1:]
 
 
 def set_episode(ep):
-    global ROUNDS, PART, NAME, COVER, INTRO_WORDS
+    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1
     ROUNDS, PART, NAME, COVER, INTRO_WORDS = EPISODES[ep]
+    o = EPISODE_OPTS.get(ep, {})
+    POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = o.get("post", 6), o.get("cta", 5), o.get("end", 10), \
+        o.get("only1", False)
 
 
 def fit(im, max_w=920):
@@ -280,20 +303,25 @@ def question_card():
 # rounds
 # ----------------------------------------------------------------------------
 class Round(mv.Scene):
-    def __init__(self, idx, r, prev_tier, ui, tts):
+    def __init__(self, idx, r, prev_tier, ui, tts, fast=False):
         super().__init__()
         code, fcode, name, fact, femoji, tier, prompt, said, stick = r
+        # fast: the video opens on this round, so the outline is already half drawn on frame one
+        self.d0, self.dl = (-0.2, 0.5) if fast else (0.1, DRAW)
+        self.drawn = self.d0 + self.dl
         self.idx, self.ui, self.tier = idx, ui, tier
         self.bonus = tier == "BONUS"
+        self.only1 = ONLY1 and idx == len(ROUNDS)                # the last, "only 1%" round of a short part
         self.danger = tier in ("INSANE", "IMPOSSIBLE", "BONUS")
         self.cta = idx in CTA_AFTER
+        nq = sum(1 for r_ in ROUNDS if r_[5] != "BONUS")
         v_q = tts.say(prompt, speed=1.16) if tts else None
         q_len = len(v_q) / SR if v_q is not None else 0.9
-        c0 = max(5 if self.bonus else 4, math.ceil((0.12 + q_len - 0.1) / B))
-        n = 5 if self.bonus else 3
+        c0 = max(5 if (self.bonus or self.only1) else 4, math.ceil((0.12 + q_len - 0.1) / B))
+        n = 5 if (self.bonus or self.only1) else 3
         self.count_beats = list(range(c0, c0 + n))
         self.reveal = (c0 + n) * B
-        self.dur = self.reveal + ((6 if self.bonus else 6) + (5 if self.cta else 0)) * B
+        self.dur = self.reveal + (POST_BEATS + (CTA_BEATS if self.cta else 0)) * B
         self.cta_at = 2.6 * B
         self.col, e = TIERS[tier]
         world = ui["globe"].world
@@ -310,25 +338,28 @@ class Round(mv.Scene):
         self.fact = rounded_card(body.width + 56, body.height + 22, (body.height + 22) // 2, INK + (232,))
         paste_center(self.fact, body, self.fact.width / 2, self.fact.height / 2)
         self.sticker = emoji(stick, 140)
-        self.count = rtext("BONUS" if self.bonus else f"{idx}/10", 46, fill=GOLD if self.bonus else (255, 255, 255),
-                           stroke=5)
+        self.count = rtext("BONUS" if self.bonus else f"{idx}/{nq}", 46,
+                           fill=GOLD if (self.bonus or self.only1) else (255, 255, 255), stroke=5)
         self.tag = rounded_card(int(rfont(30).getlength(tier)) + 44, 48, 24, self.col + (255,), outline=INK + (255,),
                                 width=3)
         ImageDraw.Draw(self.tag).text((self.tag.width / 2, 25), tier, font=rfont(30), fill=INK, anchor="mm")
         self.level_up = tier != prev_tier and idx > 1
         self.banner = None
         if self.level_up:
-            label = "BONUS: ONLY 1% KNOW THIS" if self.bonus else f"{tier}!"
-            self.banner = join(rtext(label, 62 if self.bonus else 92, fill=self.col, stroke=9), emoji(e, 90))
+            label = "BONUS: ONLY 1% KNOW THIS" if self.bonus else f"#{idx}: ONLY 1% GET THIS" if self.only1 else \
+                f"{tier}!"
+            big = self.bonus or self.only1
+            self.banner = fit(join(rtext(label, 62 if big else 92, fill=self.col, stroke=9), emoji("💀" if self.only1
+                                                                                                 else e, 90)), 1010)
             self.sounds += [(0.0, mq.sfx_glitch(), 0.9), (0.02, mq.sfx_boom(), 0.6), (0.05, mq.sfx_levelup(), 0.6)]
         self.nums = {k: rtext(str(k), 128, fill=PINK if k == 1 else (255, 255, 255), stroke=12) for k in range(1, n + 1)}
         self.streak = {k: join(rtext(f"x{k}", 46, fill=GOLD, stroke=5), emoji("🔥", 46), gap=6) for k in (idx - 1, idx)}
-        self.tile_at = DRAW + 0.2
+        self.tile_at = self.drawn + 0.2
         self.opener = None                                  # set on round 1 when there is no intro
-        self.sounds += [(0.0, mv.sfx_whoosh(0.5), 0.8), (0.1, mv.sfx_riser(DRAW), 0.45),
-                        (0.1 + DRAW, mv.sfx_pop(), 0.8), (0.1 + DRAW, mq.sfx_boom(), 0.5)]
+        self.sounds += [(0.0, mv.sfx_whoosh(0.5), 0.8), (max(0.0, self.d0), mv.sfx_riser(self.drawn - max(0.0, self.d0)), 0.45),
+                        (self.drawn, mv.sfx_pop(), 0.8), (self.drawn, mq.sfx_boom(), 0.5)]
         for k in range(8):                                   # the pen ticking along the border
-            self.sounds.append((0.1 + k * DRAW / 8, mv.sfx_click(), 0.35))
+            self.sounds.append((max(0.0, self.d0 + k * self.dl / 8), mv.sfx_click(), 0.35))
         for i in range(len(self.tiles.pos)):
             self.sounds.append((self.tile_at + 0.02 * i, mv.sfx_click(), 0.3))
         for j, b in enumerate(self.count_beats):
@@ -364,7 +395,7 @@ class Round(mv.Scene):
         """The neon outline (drawing itself, then complete), and the flag fill after the drop."""
         ol = self.ol
         if rv <= 0:
-            frac = clamp((t - 0.1) / DRAW)
+            frac = clamp((t - self.d0) / self.dl)
             if frac < 1:
                 img, tips = ol.neon(ease_in_out(frac))
                 return img, tips
@@ -382,7 +413,7 @@ class Round(mv.Scene):
         T = self.t0 + t
         rv = t - self.reveal
         ui = self.ui
-        pulse = beat_pulse(T) if t > DRAW else 0.0
+        pulse = beat_pulse(T) if t > self.drawn else 0.0
         im = ui["bg"].render(T, self.col if self.danger else CYAN, pulse)
         if self.danger and 0 < t < self.reveal:
             im.alpha_composite(Image.new("RGBA", (W, H), (120, 0, 30, 30)))
@@ -406,9 +437,9 @@ class Round(mv.Scene):
             rot = 0.0
             if rv <= 0:
                 s = 0.6 + 0.4 * ease_out_back(clamp(t / 0.35), 1.6)
-                if t > DRAW:
+                if t > self.drawn:
                     s *= 1 + 0.02 * pulse
-                    rot = 3 * math.sin((t - DRAW) * 1.6)
+                    rot = 3 * math.sin((t - self.drawn) * 1.6)
                 for b in self.count_beats:
                     tb = t - b * B
                     if 0 <= tb < 0.25:
@@ -431,7 +462,7 @@ class Round(mv.Scene):
         if header:
             paste_center(im, self.count, 92 + (20 if self.bonus else 0), 222)
             x0, x1, y, bh = 160 + (40 if self.bonus else 0), 1000, 222, 22
-            frac = 1.0 if t < DRAW else max(0.0, 1 - (t - DRAW) / (self.reveal - DRAW))
+            frac = 1.0 if t < self.drawn else max(0.0, 1 - (t - self.drawn) / (self.reveal - self.drawn))
             d.rounded_rectangle((x0 - 5, y - bh / 2 - 5, x1 + 5, y + bh / 2 + 5), 16, fill=INK + (235,))
             colr = (255, 255, 255) if frac > 0.6 else CYAN if frac > 0.3 else PINK
             if frac > 0.01:
@@ -446,10 +477,10 @@ class Round(mv.Scene):
         if kc > 0.01:
             paste_center(im, scaled(ui["card"], kc * (1 + 0.015 * beat_pulse(T))), W / 2, CARD_Y)
         self.tiles.draw(im, t - self.tile_at, rv)
-        if self.banner is not None and 0.05 < t < DRAW + 0.3:
+        if self.banner is not None and 0.05 < t < self.drawn + 0.3:
             tb = t - 0.05
             sc = 1 + 1.0 * (1 - ease_out_cubic(tb / 0.16))
-            a = clamp(tb / 0.06) * (1 - clamp((tb - DRAW + 0.05) / 0.25))
+            a = clamp(tb / 0.06) * (1 - clamp((tb - self.drawn + 0.05) / 0.25))
             paste_center(im, scaled(self.banner, sc).rotate(-4, Image.BICUBIC, expand=True), W / 2, NUM_Y, a)
         for j, b in enumerate(self.count_beats):
             tb = t - b * B
@@ -509,9 +540,12 @@ class Round(mv.Scene):
             sk = 1 + 0.35 * (1 - ease_out_cubic(clamp(to / 0.18)))
             a = 1 - clamp((t - (self.count_beats[0] * B - 0.3)) / 0.3)
             paste_center(im, scaled(self.opener, sk * (1 + 0.04 * beat_pulse(T))).rotate(-5, Image.BICUBIC,
-                                                                                        expand=True), W / 2, 640, a)
+                                                                                        expand=True), W / 2, 1660, a)
         if t < 0.16 and self.opener is None:
             im = rgb_split(mm.zoom_blur(im, 0.6 * (1 - t / 0.16)), 16 * (1 - t / 0.16))
+        elif t < 0.2 and self.opener is not None:              # frame one: it slams in
+            im.alpha_composite(Image.new("RGBA", (W, H), (255, 120, 200, int(120 * (1 - t / 0.2)))))
+            im = rgb_split(shake(im, 26 * (1 - t / 0.2), t), 14 * (1 - t / 0.2))
         out = ease_in_cubic((t - (self.dur - 0.2)) / 0.2)
         if out > 0:
             im = rgb_split(mm.zoom_blur(im, 0.6 * out), 20 * out)
@@ -607,6 +641,29 @@ class Intro(mv.Scene):
         return im
 
 
+def make_ending(ui, first, tts):
+    """The looping score screen; a short part gets a quicker one with ranks for its number of questions."""
+    e = bq.Ending(ui, first, tts)
+    nq = sum(1 for r in ROUNDS if r[5] != "BONUS")
+    if nq != 10 or END_BEATS != 10:
+        e.dur = END_BEATS * B
+        tiers = [(f"0-{nq - 5}", "Tourist", "📸"), (f"{nq - 4}-{nq - 3}", "Backpacker", "🎒"), (f"{nq - 2}", "Explorer", "🧭"),
+                 (f"{nq - 1}", "Map nerd", "🤓"), (f"{nq}", "Human globe", "🌍")]
+        e.rows = []
+        for i, (sc, label, em) in enumerate(tiers):
+            colr = PINK if i == 4 else (255, 255, 255)
+            row = rounded_card(780, 104, 52, INK + (210,), outline=(colr if i == 4 else (90, 70, 130)) + (255,),
+                               width=4)
+            dr = ImageDraw.Draw(row)
+            dr.text((44, 52), sc, font=rfont(60), fill=colr, anchor="lm")
+            dr.text((210, 52), label, font=rfont(60, "SemiBold"), fill=colr, anchor="lm")
+            row.alpha_composite(emoji(em, 60), (780 - 96, 22))
+            e.rows.append(row)
+        if not any(r[5] == "BONUS" for r in ROUNDS):
+            e.bonus = Image.new("RGBA", (2, 2))
+    return e
+
+
 def build(voice="am_adam", voice_pack=None, with_intro=True):
     if voice_pack:
         tts = cq.Voices(voice_pack.split(","))
@@ -619,17 +676,17 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
           "spark": spark(), "card": question_card()}
     rounds, prev = [], ROUNDS[0][5]
     for i, r in enumerate(ROUNDS, 1):
-        rounds.append(Round(i, r, prev, ui, tts))
+        rounds.append(Round(i, r, prev, ui, tts, fast=(i == 1 and not with_intro)))
         prev = r[5]
     if with_intro:
         intro = Intro(ui, tts, rounds)
-        scenes = [intro, *rounds, bq.Ending(ui, intro, tts)]
+        scenes = [intro, *rounds, make_ending(ui, intro, tts)]
     else:                                                   # round 1 opens the video; the ending loops back to it
         first = rounds[0]
         first.opener = mcq.part_badge(PART, 96) if PART else join(rtext("99% FAIL", 96, fill=PINK, stroke=10),
                                                                   emoji("💀", 96))
         first.sounds += [(0.0, mq.sfx_boom(), 1.0), (0.0, mv.sfx_pop(), 0.8)]
-        scenes = [*rounds, bq.Ending(ui, first, tts)]
+        scenes = [*rounds, make_ending(ui, first, tts)]
     starts, t = [], 0.0
     for sc in scenes:
         sc.t0 = t
