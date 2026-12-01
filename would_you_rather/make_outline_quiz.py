@@ -122,21 +122,26 @@ EPISODES = {  # rounds, part, file name, cover round, intro phrases
     3: (ROUNDS_3, None, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Only one percent get number seven!")),
 }
 EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
-    3: dict(post=5, cta=4, end=8, only1=True, globe=True),
+    3: dict(post=5, cta=4, end=8, only1=True, globe=True, ending=False,
+            map=dict(LAND=(44, 56, 104), BORDER=(96, 116, 180), OCEAN=(8, 12, 38), SHALLOW=(30, 44, 110))),
 }
 POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE = 6, 5, 10, False, False
+MAP_CMAP, ENDING = False, True     # globe mode: colour every country; whether there is a score screen at the end
 FLYT = 1.1          # globe mode: seconds the globe takes to spin from one country to the next
 VIEW_K = 0.55       # globe mode: how far out the camera sits (1 = the outline fills its box)
 PART, NAME, COVER, INTRO_WORDS = EPISODES[1][1:]
 
 
 def set_episode(ep):
-    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE
+    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE, MAP_CMAP, ENDING
     ROUNDS, PART, NAME, COVER, INTRO_WORDS = EPISODES[ep]
     o = EPISODE_OPTS.get(ep, {})
     POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = o.get("post", 6), o.get("cta", 5), o.get("end", 10), \
         o.get("only1", False)
     GLOBE = o.get("globe", False)
+    MAP_CMAP, ENDING = o.get("cmap", False), o.get("ending", True)
+    for k, v in o.get("map", {}).items():                   # globe colours (LAND, BORDER, OCEAN, SHALLOW)
+        setattr(G, k, v)
 
 
 def fit(im, max_w=920):
@@ -507,6 +512,8 @@ class Round(mv.Scene):
             hl = clamp(rv / 0.2) if rv > 0 else 0.0
             lift = 14 * ease_out_back(clamp((rv - 0.05) / 0.3)) if rv > 0 else 0.0
             im = ui["globe"].render(c, R, OC, ol.keep if hl > 0 else None, hl, self.flag, 0.95 * hl, lift=lift)
+            if MAP_CMAP:
+                ui["cmap"].draw(im, c, R, OC, self.target if hl > 0 else None, 0.85 * (1 - 0.3 * hl), 0.0, lift=lift)
             if blur > 0.01:
                 im = mm.zoom_blur(im, blur)
             im.alpha_composite(ui["shade"])
@@ -800,7 +807,7 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
         else:
             first.opener = join(rtext("99% FAIL", 96, fill=PINK, stroke=10), emoji("💀", 96))
         first.sounds += [(0.0, mq.sfx_boom(), 1.0), (0.0, mv.sfx_pop(), 0.8)]
-        scenes = [*rounds, make_ending(ui, first, tts)]
+        scenes = [*rounds, make_ending(ui, first, tts)] if ENDING else list(rounds)
     starts, t = [], 0.0
     for sc in scenes:
         sc.t0 = t
