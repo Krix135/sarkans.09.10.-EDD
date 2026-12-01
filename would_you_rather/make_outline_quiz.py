@@ -119,7 +119,7 @@ ROUNDS_3 = [  # a short part (about 45 s, no intro): 7 countries, #7 is the "onl
 EPISODES = {  # rounds, part, file name, cover round, intro phrases
     1: (ROUNDS_1, None, "outline_quiz", 4, ("Guess the country", "by its outline!", "Ninety-nine percent fail!")),
     2: (ROUNDS_2, 2, "outline_quiz_2", 6, ("Guess the country", "by its outline!", "Part two!")),
-    3: (ROUNDS_3, 3, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Part three!")),
+    3: (ROUNDS_3, None, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Only one percent get number seven!")),
 }
 EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
     3: dict(post=5, cta=4, end=8, only1=True, globe=True),
@@ -793,8 +793,12 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
         scenes = [intro, *rounds, make_ending(ui, intro, tts)]
     else:                                                   # round 1 opens the video; the ending loops back to it
         first = rounds[0]
-        first.opener = mcq.part_badge(PART, 96) if PART else join(rtext("99% FAIL", 96, fill=PINK, stroke=10),
-                                                                  emoji("💀", 96))
+        if PART:
+            first.opener = mcq.part_badge(PART, 96)
+        elif ONLY1:
+            first.opener = fit(join(rtext(f"ONLY 1% GET #{len(ROUNDS)}", 84, fill=PINK, stroke=10), emoji("💀", 88)), 1000)
+        else:
+            first.opener = join(rtext("99% FAIL", 96, fill=PINK, stroke=10), emoji("💀", 96))
         first.sounds += [(0.0, mq.sfx_boom(), 1.0), (0.0, mv.sfx_pop(), 0.8)]
         scenes = [*rounds, make_ending(ui, first, tts)]
     starts, t = [], 0.0
@@ -819,7 +823,8 @@ def make_cover(scenes, ui, path):
     paste_center(im, fit(join(rtext("BY ITS OUTLINE", 104, fill=CYAN, stroke=10), emoji("✏", 92), gap=12), 1000)
                  .rotate(2, Image.BICUBIC, expand=True), W / 2, 380)
     paste_center(im, rtext("?", 260, fill=(255, 255, 255), stroke=16), 760, 1000)
-    paste_center(im, join(rtext("99% FAIL", 110, fill=PINK, stroke=11), emoji("💀", 110)), W / 2, 1700)
+    hook = f"ONLY 1% GET #{len(ROUNDS)}" if ONLY1 else "99% FAIL"
+    paste_center(im, fit(join(rtext(hook, 110, fill=PINK, stroke=11), emoji("💀", 110)), 1010), W / 2, 1700)
     if PART:
         paste_center(im, mcq.part_badge(PART, 80).rotate(-6, Image.BICUBIC, expand=True), W / 2, 1530)
     im.convert("RGB").save(path, quality=92)
