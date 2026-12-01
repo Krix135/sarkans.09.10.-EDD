@@ -122,20 +122,21 @@ EPISODES = {  # rounds, part, file name, cover round, intro phrases
     3: (ROUNDS_3, 3, "outline_quiz_3", 3, ("Guess the country", "by its outline!", "Part three!")),
 }
 EPISODE_OPTS = {  # per-episode timing: beats after the answer, extra beats for the like call-out, score screen
-    3: dict(post=5, cta=4, end=8, only1=True, spin=True),
+    3: dict(post=5, cta=4, end=8, only1=True, globe=True),
 }
-POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, SPIN = 6, 5, 10, False, False
-SPIN_AT, SPIN_LEN, SPIN_DEG = 0.45, 0.9, 140      # the reveal: the globe spins in from space to the country
+POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE = 6, 5, 10, False, False
+FLYT = 1.1          # globe mode: seconds the globe takes to spin from one country to the next
+VIEW_K = 0.55       # globe mode: how far out the camera sits (1 = the outline fills its box)
 PART, NAME, COVER, INTRO_WORDS = EPISODES[1][1:]
 
 
 def set_episode(ep):
-    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, SPIN
+    global ROUNDS, PART, NAME, COVER, INTRO_WORDS, POST_BEATS, CTA_BEATS, END_BEATS, ONLY1, GLOBE
     ROUNDS, PART, NAME, COVER, INTRO_WORDS = EPISODES[ep]
     o = EPISODE_OPTS.get(ep, {})
     POST_BEATS, CTA_BEATS, END_BEATS, ONLY1 = o.get("post", 6), o.get("cta", 5), o.get("end", 10), \
         o.get("only1", False)
-    SPIN = o.get("spin", False)
+    GLOBE = o.get("globe", False)
 
 
 def fit(im, max_w=920):
@@ -282,6 +283,61 @@ class Outline:
         return lay
 
 
+class GlobeOutline:
+    """Globe mode: the country drawn as a glowing neon outline on the world map, projected like the globe."""
+
+    def __init__(self, world, ol, col):
+        self.col = col
+        self.rings = [world.P[world.starts[i]:world.starts[i] + world.lens[i]] for i in ol.keep]
+        self.segs = [np.linalg.norm(np.diff(r, axis=0), axis=1) for r in self.rings]
+        self.lens = [float(sg.sum()) for sg in self.segs]
+        self.total = sum(self.lens)
+
+    def draw(self, im, c, R, center, frac=1.0, pulse=0.0, a=1.0, fill=False):
+        """Draws the first `frac` of the border; returns the pen tips (for the spark)."""
+        east, up, _ = G.frame_axes(c)
+        polys, tips = [], []
+        budget = frac * self.total
+        for r, sg, L in zip(self.rings, self.segs, self.lens):
+            if budget <= 0:
+                break
+            x = center[0] + R * (r @ east)
+            y = center[1] - R * (r @ up)
+            if budget >= L:
+                polys.append((list(zip(x.tolist(), y.tolist())), True))
+                budget -= L
+            else:
+                n = int(np.searchsorted(np.cumsum(sg), budget)) + 1
+                pts = list(zip(x[:n + 1].tolist(), y[:n + 1].tolist()))
+                polys.append((pts, False))
+                tips.append(pts[-1])
+                budget = 0
+        q = 2                                                # the glow, at half resolution
+        glow = Image.new("L", (W // q, H // q))
+        gd = ImageDraw.Draw(glow)
+        for pts, closed in polys:
+            p2 = [(x / q, y / q) for x, y in pts] + ([(pts[0][0] / q, pts[0][1] / q)] if closed else [])
+            if len(p2) > 1:
+                gd.line(p2, fill=255, width=12, joint="curve")
+        glow = glow.filter(ImageFilter.GaussianBlur(7))
+        g = Image.new("RGBA", glow.size, self.col + (0,))
+        g.putalpha(glow.point(lambda v: int(v * (0.75 + 0.25 * pulse) * a)))
+        im.alpha_composite(g.resize((W, H), Image.BILINEAR))
+        lay = Image.new("RGBA", (W, H))
+        d = ImageDraw.Draw(lay)
+        if fill:
+            for pts, closed in polys:
+                if closed and len(pts) > 2:
+                    d.polygon(pts, fill=self.col + (int((35 + 45 * pulse) * a),))
+        for pts, closed in polys:
+            pp = pts + ([pts[0]] if closed else [])
+            if len(pp) > 1:
+                d.line(pp, fill=self.col + (int(255 * a),), width=7, joint="curve")
+                d.line(pp, fill=(255, 255, 255, int(255 * a)), width=3, joint="curve")
+        im.alpha_composite(lay)
+        return tips
+
+
 def spark():
     s = Image.new("RGBA", (90, 90))
     d = ImageDraw.Draw(s)
@@ -310,6 +366,9 @@ class Round(mv.Scene):
         code, fcode, name, fact, femoji, tier, prompt, said, stick = r
         # fast: the video opens on this round, so the outline is already half drawn on frame one
         self.d0, self.dl = (-0.2, 0.5) if fast else (0.1, DRAW)
+        if GLOBE:                                           # the globe spins in first, then the outline draws
+            self.f0 = -0.45 if fast else 0.0
+            self.d0, self.dl = self.f0 + FLYT - 0.1, 0.55
         self.drawn = self.d0 + self.dl
         self.idx, self.ui, self.tier = idx, ui, tier
         self.bonus = tier == "BONUS"
@@ -329,6 +388,11 @@ class Round(mv.Scene):
         world = ui["globe"].world
         self.target = world.codes.index(code)
         self.ol = Outline(world, code, CYAN if not self.danger else self.col)
+        if GLOBE:
+            self.gol = GlobeOutline(world, self.ol, CYAN if not self.danger else self.col)
+            self.gc, self.gR = self.ol.c, self.ol.R * VIEW_K
+            lon = math.degrees(math.atan2(self.gc[1], self.gc[0]))
+            self.prev_view = (G.unit(lon - 150, 0.0), 420.0)   # build() replaces it with the last country's view
         self.flag = Image.open(os.path.join(FLAG_DIR, fcode + ".png")).convert("RGBA")
         self.fill = self.ol.flag_fill(self.flag)
         self.cols = mm.flag_colours(self.flag)
@@ -374,12 +438,9 @@ class Round(mv.Scene):
         rv0 = self.reveal
         self.sounds += [(rv0, mq.sfx_boom(), 1.0), (rv0, mv.sfx_ding(), 1.0), (rv0 + 0.05, mq.sfx_pling(), 0.6),
                         (self.dur - 0.3, mv.sfx_whoosh(0.4), 0.6)]
-        if SPIN:                                             # whoosh into space, spin, land on the country
-            self.sounds += [(rv0 + SPIN_AT - 0.05, mv.sfx_whoosh(SPIN_LEN), 0.9),
-                            (rv0 + SPIN_AT, mq.sfx_glitch(), 0.35), (rv0 + SPIN_AT + 0.1, mv.sfx_riser(SPIN_LEN - 0.1), 0.4),
-                            (rv0 + SPIN_AT + SPIN_LEN, mq.sfx_boom(), 0.7),
-                            (rv0 + SPIN_AT + SPIN_LEN + 0.02, mq.sfx_pling(), 0.6),
-                            (rv0 + SPIN_AT + SPIN_LEN + 0.05, mv.sfx_pop(), 0.6)]
+        if GLOBE:                                            # the spin to the country, the pull-back after the answer
+            self.sounds += [(max(0.0, self.f0), mv.sfx_whoosh(FLYT), 0.9),
+                            (self.f0 + FLYT - 0.05, mq.sfx_boom(), 0.55), (rv0 + 0.4, mv.sfx_whoosh(0.9), 0.6)]
         else:
             self.sounds += [(rv0 + 0.7, mv.sfx_whoosh(0.8), 0.7), (rv0 + 0.75, mq.sfx_boom(), 0.4)]
         for i in range(len(self.tiles.pos)):
@@ -399,6 +460,23 @@ class Round(mv.Scene):
         rr = random.Random(idx * 37)
         self.conf = [(rr.uniform(-1, 1) * 700, rr.uniform(-1350, -450), rr.randint(12, 26), rr.choice(self.cols),
                       rr.uniform(0, 3)) for _ in range(70)]
+
+    def camera(self, t, rv):
+        """Globe mode: spin from the last country to this one (zooming out mid-turn), then pull back after the
+        answer to show where it is."""
+        pc, pR = self.prev_view
+        k = ease_in_out(clamp((t - self.f0) / FLYT))
+        c = G.slerp(pc, self.gc, k)
+        a, b, m = math.log(pR), math.log(self.gR), math.log(300.0)
+        R = math.exp((1 - k) ** 2 * a + 2 * k * (1 - k) * m + k * k * b)
+        R *= 1 + 0.04 * clamp((t - self.f0 - FLYT) / 2.5)
+        if rv > 0:
+            R *= math.exp(math.log(0.62) * ease_in_out(clamp((rv - 0.35) / 1.1)))
+        blur = 0.45 * (1 - clamp(abs(k - 0.5) * 2)) if 0 < k < 1 else 0.0
+        return c, R, blur
+
+    def end_view(self):
+        return self.gc, self.gR * 1.04 * 0.62
 
     def outline_layer(self, t, rv):
         """The neon outline (drawing itself, then complete), and the flag fill after the drop."""
@@ -423,40 +501,32 @@ class Round(mv.Scene):
         rv = t - self.reveal
         ui = self.ui
         pulse = beat_pulse(T) if t > self.drawn else 0.0
-        im = ui["bg"].render(T, self.col if self.danger else CYAN, pulse)
-        if self.danger and 0 < t < self.reveal:
-            im.alpha_composite(Image.new("RGBA", (W, H), (120, 0, 30, 30)))
-            im.alpha_composite(ui["vig"][int(10 * (0.35 + 0.65 * beat_pulse(T)))])
-        # the map fades in around the shape and the camera pulls back to show where it is
-        ga = clamp((rv - 0.7) / 0.35) if rv > 0 else 0.0
-        if SPIN:                                             # ...or the globe spins in from space
-            ga = clamp((rv - SPIN_AT) / 0.12) if rv > 0 else 0.0
-            if ga > 0:
-                ol = self.ol
-                t2 = rv - SPIN_AT
-                k = ease_in_out(clamp(t2 / SPIN_LEN))
-                lon_c = math.degrees(math.atan2(ol.c[1], ol.c[0]))
-                lat_c = math.degrees(math.asin(max(-1.0, min(1.0, float(ol.c[2])))))
-                drift = 7 * max(0.0, t2 - SPIN_LEN)              # it keeps turning slowly after landing
-                c = G.unit(lon_c - SPIN_DEG * (1 - k) + drift, lat_c * (0.35 + 0.65 * k))
-                R_end = ol.R * 0.45
-                R = math.exp(math.log(420) + (math.log(R_end) - math.log(420)) * k)
-                R *= 1 - 0.06 * clamp((t2 - SPIN_LEN) / 1.5)
-                hl = clamp((t2 - SPIN_LEN + 0.25) / 0.2)
-                lift = 14 * ease_out_back(clamp((t2 - SPIN_LEN + 0.1) / 0.3))
-                gim = ui["globe"].render(c, R, OC, ol.keep if hl > 0 else None, hl, self.flag, 0.95 * hl, lift=lift)
-                ui["cmap"].draw(gim, c, R, OC, self.target if hl > 0 else None, 0.75 * (1 - 0.3 * hl), 0.0, lift=lift)
-                blur = 0.55 * (1 - clamp(abs(k - 0.5) * 2)) if t2 < SPIN_LEN else 0.0
-                if blur > 0.01:
-                    gim = mm.zoom_blur(gim, blur)
-                gim.alpha_composite(ui["shade"])
-                if ga < 1:
-                    gim.putalpha(gim.getchannel("A").point(lambda v, a=ga: int(v * a)))
-                im.alpha_composite(gim)
-                if t2 < 0.4:
-                    im.alpha_composite(cq.speed_lines(1 - t2 / 0.4, self.idx + 3, OC))
-            ga_map = 0.0
+        if GLOBE:                                            # the spinning globe, the outline on the world map
+            ol = self.ol
+            c, R, blur = self.camera(t, rv)
+            hl = clamp(rv / 0.2) if rv > 0 else 0.0
+            lift = 14 * ease_out_back(clamp((rv - 0.05) / 0.3)) if rv > 0 else 0.0
+            im = ui["globe"].render(c, R, OC, ol.keep if hl > 0 else None, hl, self.flag, 0.95 * hl, lift=lift)
+            if blur > 0.01:
+                im = mm.zoom_blur(im, blur)
+            im.alpha_composite(ui["shade"])
+            if self.danger and 0 < t < self.reveal:
+                im.alpha_composite(Image.new("RGBA", (W, H), (120, 0, 30, 30)))
+                im.alpha_composite(ui["vig"][int(10 * (0.35 + 0.65 * beat_pulse(T)))])
+            frac = clamp((t - self.d0) / self.dl)
+            oa = 1 - clamp(rv / 0.25) if rv > 0 else 1.0
+            if frac > 0 and oa > 0.01:
+                tips = self.gol.draw(im, c, R, OC, ease_in_out(frac), pulse, oa, fill=frac >= 1)
+                for x, y in tips:
+                    paste_center(im, ui["spark"], x, y)
+            ga, ga_map = 1.0, 0.0
         else:
+            im = ui["bg"].render(T, self.col if self.danger else CYAN, pulse)
+            if self.danger and 0 < t < self.reveal:
+                im.alpha_composite(Image.new("RGBA", (W, H), (120, 0, 30, 30)))
+                im.alpha_composite(ui["vig"][int(10 * (0.35 + 0.65 * beat_pulse(T)))])
+            # the map fades in around the shape and the camera pulls back to show where it is
+            ga = clamp((rv - 0.7) / 0.35) if rv > 0 else 0.0
             ga_map = ga
         if ga_map > 0:
             ol = self.ol
@@ -549,12 +619,8 @@ class Round(mv.Scene):
             im = shake(im, 30 * (1 - rv / 0.35) if rv < 0.35 else 0, t)
             if rv < 0.18:
                 im = rgb_split(im, 16 * (1 - rv / 0.18))
-            if not SPIN and 0.7 < rv < 0.8:                  # a whip as the map arrives
+            if not GLOBE and 0.7 < rv < 0.8:                 # a whip as the map arrives
                 im = rgb_split(mm.zoom_blur(im, 0.5 * (1 - (rv - 0.7) / 0.1)), 10)
-            if SPIN and SPIN_AT < rv < SPIN_AT + 0.12:       # a whip into space
-                im = rgb_split(mm.zoom_blur(im, 0.6 * (1 - (rv - SPIN_AT) / 0.12)), 14)
-            if SPIN and SPIN_LEN + SPIN_AT < rv < SPIN_LEN + SPIN_AT + 0.25:   # the landing
-                im = shake(im, 18 * (1 - (rv - SPIN_AT - SPIN_LEN) / 0.25), t + 3)
         else:
             for b in self.count_beats:
                 tb = t - b * B
@@ -720,6 +786,8 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
     for i, r in enumerate(ROUNDS, 1):
         rounds.append(Round(i, r, prev, ui, tts, fast=(i == 1 and not with_intro)))
         prev = r[5]
+        if GLOBE and i > 1:
+            rounds[-1].prev_view = rounds[-2].end_view()
     if with_intro:
         intro = Intro(ui, tts, rounds)
         scenes = [intro, *rounds, make_ending(ui, intro, tts)]
@@ -739,8 +807,13 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
 
 def make_cover(scenes, ui, path):
     r = scenes[1 + COVER]                                    # a striking outline (Vietnam, Iceland)
-    im = ui["bg"].render(1.0, CYAN, 0.8)
-    paste_center(im, scaled(r.ol.full, 1.05), r.ol.x0 + r.ol.w / 2, r.ol.y0 + r.ol.h / 2)
+    if GLOBE:
+        im = ui["globe"].render(r.gc, r.gR * 1.05, OC)
+        im.alpha_composite(ui["shade"])
+        r.gol.draw(im, r.gc, r.gR * 1.05, OC, 1.0, 0.7, 1.0, True)
+    else:
+        im = ui["bg"].render(1.0, CYAN, 0.8)
+        paste_center(im, scaled(r.ol.full, 1.05), r.ol.x0 + r.ol.w / 2, r.ol.y0 + r.ol.h / 2)
     paste_center(im, fit(rtext("GUESS THE COUNTRY", 112, stroke=11), 1000).rotate(-3, Image.BICUBIC, expand=True),
                  W / 2, 230)
     paste_center(im, fit(join(rtext("BY ITS OUTLINE", 104, fill=CYAN, stroke=10), emoji("✏", 92), gap=12), 1000)
