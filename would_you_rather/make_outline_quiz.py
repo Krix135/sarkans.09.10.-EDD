@@ -296,10 +296,19 @@ class GlobeOutline:
         self.segs = [np.linalg.norm(np.diff(r, axis=0), axis=1) for r in self.rings]
         self.lens = [float(sg.sum()) for sg in self.segs]
         self.total = sum(self.lens)
+        self.main = int(np.argmax(self.lens))
+        self.top = None                                      # (x, y) of the main landmass's top, after draw()
 
     def draw(self, im, c, R, center, frac=1.0, pulse=0.0, a=1.0, fill=False):
         """Draws the first `frac` of the border; returns the pen tips (for the spark)."""
         east, up, _ = G.frame_axes(c)
+        mr = self.rings[self.main]
+        mx, my = center[0] + R * (mr @ east), center[1] - R * (mr @ up)
+        cr = mx * np.roll(my, -1) - np.roll(mx, -1) * my     # the main landmass's centroid (area-weighted)
+        ar = cr.sum() / 2
+        cx = float(((mx + np.roll(mx, -1)) * cr).sum() / (6 * ar)) if abs(ar) > 1 else float((mx.min() + mx.max()) / 2)
+        near = np.abs(mx - cx) < 0.18 * max(1.0, float(mx.max() - mx.min()))
+        self.top = (cx, float(my[near].min() if near.any() else my.min()))
         polys, tips = [], []
         budget = frac * self.total
         for r, sg, L in zip(self.rings, self.segs, self.lens):
@@ -322,8 +331,8 @@ class GlobeOutline:
         for pts, closed in polys:
             p2 = [(x / q, y / q) for x, y in pts] + ([(pts[0][0] / q, pts[0][1] / q)] if closed else [])
             if len(p2) > 1:
-                gd.line(p2, fill=255, width=12, joint="curve")
-        glow = glow.filter(ImageFilter.GaussianBlur(7))
+                gd.line(p2, fill=255, width=16, joint="curve")
+        glow = glow.filter(ImageFilter.GaussianBlur(8))
         g = Image.new("RGBA", glow.size, self.col + (0,))
         g.putalpha(glow.point(lambda v: int(v * (0.75 + 0.25 * pulse) * a)))
         im.alpha_composite(g.resize((W, H), Image.BILINEAR))
@@ -336,10 +345,32 @@ class GlobeOutline:
         for pts, closed in polys:
             pp = pts + ([pts[0]] if closed else [])
             if len(pp) > 1:
-                d.line(pp, fill=self.col + (int(255 * a),), width=7, joint="curve")
-                d.line(pp, fill=(255, 255, 255, int(255 * a)), width=3, joint="curve")
+                d.line(pp, fill=(10, 4, 28, int(255 * a)), width=15, joint="curve")      # dark edge for contrast
+                d.line(pp, fill=self.col + (int(255 * a),), width=10, joint="curve")
+                d.line(pp, fill=(255, 255, 255, int(255 * a)), width=4, joint="curve")
         im.alpha_composite(lay)
         return tips
+
+
+def arrow_sprite():
+    """A chunky white arrow pointing down, with a dark edge and a pink glow."""
+    s = 3
+    w, h = 110, 120
+    im = Image.new("RGBA", (w * s, h * s))
+    d = ImageDraw.Draw(im)
+    pts = [(30, 8), (80, 8), (80, 58), (104, 58), (55, 112), (6, 58), (30, 58)]
+    d.polygon([(x * s, y * s) for x, y in pts], fill=(10, 4, 28, 255))
+    inner = [(36, 14), (74, 14), (74, 64), (92, 64), (55, 104), (18, 64), (36, 64)]
+    d.polygon([(x * s, y * s) for x, y in inner], fill=(255, 255, 255, 255))
+    im = im.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", (w + 60, h + 60))
+    g = Image.new("RGBA", out.size, PINK + (0,))
+    a = Image.new("L", out.size)
+    a.paste(im.getchannel("A"), (30, 30))
+    g.putalpha(a.filter(ImageFilter.GaussianBlur(10)).point(lambda v: v * 200 // 255))
+    out.alpha_composite(g)
+    out.alpha_composite(im, (30, 30))
+    return out
 
 
 def spark():
@@ -512,7 +543,12 @@ class Round(mv.Scene):
             lift = 14 * ease_out_back(clamp((rv - 0.05) / 0.3)) if rv > 0 else 0.0
             im = ui["globe"].render(c, R, OC, ol.keep if hl > 0 else None, hl, self.flag, 0.95 * hl, lift=lift)
             if MAP_CMAP:
-                ui["cmap"].draw(im, c, R, OC, self.target if hl > 0 else None, 0.85 * (1 - 0.3 * hl), 0.0, lift=lift)
+                if rv <= 0:                                  # the mystery country: a dark gap that pulses
+                    gap = ease_out_cubic(clamp((t - self.d0) / self.dl))
+                    ui["cmap"].draw(im, c, R, OC, self.target if gap > 0 else None, 0.72, gap, pulse)
+                else:
+                    ui["cmap"].draw(im, c, R, OC, self.target if hl > 0 else None, 0.85 * (1 - 0.3 * hl), 0.0,
+                                    lift=lift)
             if blur > 0.01:
                 im = mm.zoom_blur(im, blur)
             im.alpha_composite(ui["shade"])
@@ -525,6 +561,11 @@ class Round(mv.Scene):
                 tips = self.gol.draw(im, c, R, OC, ease_in_out(frac), pulse, oa, fill=frac >= 1)
                 for x, y in tips:
                     paste_center(im, ui["spark"], x, y)
+                ka = ease_out_back(clamp((t - self.drawn + 0.1) / 0.25), 2.0) * oa
+                if ka > 0.01 and self.gol.top is not None:   # a bouncing arrow pointing at it
+                    ax, ay = self.gol.top
+                    bounce = 22 * abs(math.sin(math.pi * T / B))
+                    paste_center(im, scaled(ui["arrow"], ka), ax, max(560, ay - 70 - bounce))
             ga, ga_map = 1.0, 0.0
         else:
             im = ui["bg"].render(T, self.col if self.danger else CYAN, pulse)
@@ -787,7 +828,7 @@ def build(voice="am_adam", voice_pack=None, with_intro=True):
     globe = G.GlobeRenderer(W, H, world)
     ui = {"globe": globe, "big_globe": globe, "bg": NeonBG(), "shade": mm.shade_overlay(0.8),
           "vig": [mc.red_vignette(i / 10) for i in range(11)], "cmap": mcq.ColourMap(world),
-          "spark": spark(), "card": question_card()}
+          "spark": spark(), "card": question_card(), "arrow": arrow_sprite()}
     rounds, prev = [], ROUNDS[0][5]
     for i, r in enumerate(ROUNDS, 1):
         rounds.append(Round(i, r, prev, ui, tts, fast=(i == 1 and not with_intro)))
@@ -820,7 +861,7 @@ def make_cover(scenes, ui, path):
     if GLOBE:
         im = ui["globe"].render(r.gc, r.gR * 1.05, OC)
         if MAP_CMAP:
-            ui["cmap"].draw(im, r.gc, r.gR * 1.05, OC, None, 0.85, 0.0)
+            ui["cmap"].draw(im, r.gc, r.gR * 1.05, OC, r.target, 0.8, 1.0, 0.6)
         im.alpha_composite(ui["shade"])
         r.gol.draw(im, r.gc, r.gR * 1.05, OC, 1.0, 0.7, 1.0, True)
     else:
