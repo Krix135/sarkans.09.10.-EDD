@@ -61,6 +61,7 @@ HOOK_Y = 1742
 LINE = (255, 206, 60)
 FLAG_DIR = os.path.join(HERE, "flags")
 TIERS = mc.TIERS
+EXTRA = 3                                # extra beats (about 1.4 s) to think before the 3-2-1
 START_VIEW = (160.0, 18.0, 430.0)        # frame one: the whole globe, about to spin towards Ecuador
 END_VIEW = (380.0, 6.0, 470.0)           # the pull-back after the last stop: Africa, all the flags on the line
 
@@ -364,7 +365,7 @@ class Stop(mv.Scene):
         self.danger = tier in ("INSANE", "IMPOSSIBLE")
         self.focus, self.R = (lon, lat), float(R)
         self.fly = 2.2 if self.first else 1.5 * B
-        cb0 = 6 if self.first else 3
+        cb0 = (6 if self.first else 3) + EXTRA
         self.count_beats = [cb0, cb0 + 1, cb0 + 2]
         self.reveal = (cb0 + 3) * B
         self.dur = self.reveal + (2.3 if self.last else B)
@@ -403,6 +404,8 @@ class Stop(mv.Scene):
             self.sounds += [(0.0, mq.sfx_boom(), 1.0), (0.0, mv.sfx_pop(), 0.8)]
         for i in range(len(self.tiles.pos)):
             self.sounds.append((self.fly + 0.1 + 0.02 * i, mv.sfx_click(), 0.25))
+        for b in range(math.ceil(self.fly / B) + 1, cb0):     # soft ticks while you think
+            self.sounds.append((b * B, mv.sfx_click(), 0.3))
         for j, b in enumerate(self.count_beats):
             self.sounds += [(b * B, mq.sfx_tock(high=j == 2), 0.95), (b * B, mv.sfx_click(), 0.4)]
             if self.danger:
@@ -544,10 +547,10 @@ class Stop(mv.Scene):
         if self.note is not None and rv > 0.3:
             kn = ease_out_back(clamp((rv - 0.3) / 0.25), 2.0)
             paste_center(im, scaled(self.note, kn), W / 2, NOTE_Y)
-        if self.banner is not None and t < self.count_beats[0] * B - 0.05:
+        if self.banner is not None and t < 1.5:
             tb = t
             sc = 1 + 0.9 * (1 - ease_out_cubic(clamp(tb / 0.16)))
-            a = clamp(tb / 0.06) * (1 - clamp((tb - self.count_beats[0] * B + 0.35) / 0.25))
+            a = clamp(tb / 0.06) * (1 - clamp((tb - 1.2) / 0.25))
             paste_center(im, scaled(self.banner, sc).rotate(-4, Image.BICUBIC, expand=True), W / 2, NUM_Y, a)
         for j, b in enumerate(self.count_beats):
             tb = t - b * B
