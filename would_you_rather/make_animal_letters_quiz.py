@@ -4,9 +4,8 @@
 Part of the missing-letters series. A dark jungle: big leaves framing the screen, light beams through the
 canopy, fireflies drifting. The title is a wooden sign hanging on ropes. Each round the animal's name
 drops in on wooden tiles, with the missing letters carved out as holes; the timer is a trail of paw
-prints walking across the screen; on the first beat of the 3-2-1 the animal's silhouette peeks out of a
-bush as a hint. On the drop the missing tiles thump into place, leaves and the animal's emoji burst out,
-the silhouette pops into colour, and the name flies into the explorer's journal ("ANIMALS SPOTTED") with
+prints walking across the screen. No hints. On the drop the missing tiles thump into place, leaves and the
+animal's emoji burst out, the animal jumps out of the bush, and the name flies into the explorer's journal ("ANIMALS SPOTTED") with
 a tick. Frame one is already round 1; it ends on #9 (no score screen). Big outlined captions glow in
 colour as they're spoken. Easy to genius; #9 is the "only 1%" one (red alert, 5-4-3-2-1). A like note in
 round 4. About 44 seconds.
@@ -309,7 +308,7 @@ class Word:
 
 
 # ----------------------------------------------------------------------------
-# the paw-print timer, the bush with the silhouette, the journal
+# the paw-print timer and the journal
 # ----------------------------------------------------------------------------
 def paw(col, size=44):
     s = 3
@@ -349,20 +348,6 @@ class Trail:
             y = TRAIL_Y + (14 if i % 2 else -14)
             p = self.paws[warn]
             paste_center(im, scaled(p, 0.5 + 0.5 * ease_out_back(k, 2.4)), x, y, min(1.0, k * 2))
-
-
-def silhouette(e, size):
-    img = emoji(e, size)
-    out = Image.new("RGBA", img.size, (8, 22, 12, 0))
-    out.putalpha(img.getchannel("A"))
-    rim = Image.new("RGBA", (img.width + 40, img.height + 40), (160, 255, 140, 0))
-    a = Image.new("L", rim.size)
-    a.paste(img.getchannel("A"), (20, 20))
-    rim.putalpha(a.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(8)).point(lambda v: v * 120 // 255))
-    rim.alpha_composite(out, (20, 20))
-    paste_center(rim, ink("?", int(size * 0.42), fill=(255, 255, 255), stroke=5, stroke_fill=(8, 22, 12)),
-                 rim.width / 2, rim.height / 2)
-    return rim
 
 
 class Journal:
@@ -509,10 +494,9 @@ class Round(mv.Scene):
         self.tag = rounded_card(tg.width + 40, tg.height + 16, (tg.height + 16) // 2, TIER_COL[tier] + (255,),
                                 outline=PEN + (255,), width=4)
         paste_center(self.tag, tg, self.tag.width / 2, self.tag.height / 2)
-        self.sil = silhouette(em, 220)
+        self.think = emoji("😰" if tier in ("INSANE", "GENIUS") else "🤔", 150)
         self.animal = emoji(em, 220)
         self.bush = [emoji("🌿", s) for s in (130, 150, 120)]
-        self.hint = join(ink("HINT", 40, fill=(255, 255, 255), stroke=5, stroke_fill=PEN), emoji("👀", 40), gap=6)
         self.big3 = {k: ink(str(k), 76, fill=(255, 255, 255), stroke=7, stroke_fill=RED if k == 1 else PEN)
                      for k in range(1, n + 1)}
         self.fly_img = ui["journal"].rows[idx]
@@ -544,7 +528,7 @@ class Round(mv.Scene):
         steps_t0, steps_t1 = 0.2, self.reveal
         for i in range(11):
             self.sounds.append((steps_t0 + (steps_t1 - steps_t0) * i / 11, sfx_step(idx * 30 + i), 0.35))
-        self.sounds.append((self.c1, sfx_rustle(), 0.8))
+        self.sounds.append((self.reveal + 0.02, sfx_rustle(), 0.8))
         for j, b in enumerate(self.count_beats):
             self.sounds.append((b * B, mq.sfx_tock(high=j == n - 1), 0.75))
             if self.last:
@@ -599,25 +583,23 @@ class Round(mv.Scene):
                     num = self.big3[len(self.count_beats) - j]
                     s = 1.6 - 0.6 * ease_out_cubic(clamp(tb / 0.12))
                     paste_center(im, scaled(num, s), 1010, TRAIL_Y - 6, 1 - clamp((tb - 0.3) / 0.15))
-        # the side: level tag, the bush, the silhouette hint and then the animal
+        # the side: level tag, a thinking face while you guess, the animal jumps out of the bush after the answer
         paste_center(im, self.tag.rotate(6, Image.BICUBIC, expand=True), SIDE_X, 880)
         by = 1250
-        if t >= self.c1:
-            kh = clamp((t - self.c1) / 0.3)
-            if rv <= 0:
-                y = by - 150 * ease_out_back(kh, 1.8) + 6 * math.sin(T * 5)
-                paste_center(im, self.sil, SIDE_X, y)
-                paste_center(im, scaled(self.hint, ease_out_back(kh, 2.0)), SIDE_X - 120, y - 40)
-            else:
-                k = ease_out_back(clamp(rv / 0.3), 2.2)
-                hop = 50 * abs(math.sin(math.pi * clamp((rv - 0.25) / 0.5)))
-                paste_center(im, scaled(self.animal, 0.6 + 0.4 * k).rotate(8 * math.sin(T * 3), Image.BICUBIC,
-                                                                            expand=True), SIDE_X, by - 150 - hop)
-                if rv < 0.15:
-                    paste_center(im, self.sil, SIDE_X, by - 150, 1 - rv / 0.15)
+        if rv <= 0:
+            kt = ease_out_back(clamp(t / 0.3), 2.0)
+            paste_center(im, scaled(self.think, kt * (1 + 0.06 * beat_pulse(T))).rotate(8 * math.sin(T * 3),
+                                                                                      Image.BICUBIC, expand=True),
+                         SIDE_X, by - 170)
+        else:
+            k = ease_out_back(clamp(rv / 0.3), 2.2)
+            hop = 50 * abs(math.sin(math.pi * clamp((rv - 0.25) / 0.5)))
+            y = by - 20 - 130 * k - hop
+            paste_center(im, scaled(self.animal, 0.6 + 0.4 * min(1.0, k)).rotate(8 * math.sin(T * 3), Image.BICUBIC,
+                                                                                expand=True), SIDE_X, y)
         for k, (dx, dy) in enumerate(((-55, 40), (60, 44), (0, 70))):
-            sw = 4 * math.sin(T * 2 + k) + (8 * math.sin(t * 30) * (1 - clamp((t - self.c1) / 0.4))
-                                            if 0 <= t - self.c1 < 0.4 else 0)
+            sw = 4 * math.sin(T * 2 + k) + (8 * math.sin(t * 30) * (1 - clamp((t - self.reveal) / 0.4))
+                                            if 0 <= t - self.reveal < 0.4 else 0)
             paste_center(im, self.bush[k].rotate(sw, Image.BICUBIC, expand=True), SIDE_X + dx, by + dy)
         if self.cta is not None and 0.35 < t < self.reveal:
             kc = ease_out_back(clamp((t - 0.35) / 0.3), 2.0) * (1 - clamp((t - self.reveal + 0.3) / 0.3))
@@ -699,7 +681,7 @@ def make_cover(scenes, ui, path):
                ink("ONLY 1% GET IT", 62, fill=(255, 255, 255), stroke=7, stroke_fill=RED), gap=10)
     paste_center(im, fit(tag, 1000).rotate(3, Image.BICUBIC, expand=True), W / 2, 365)
     ui["trail"].draw(im, 0.6, warn=True)
-    paste_center(im, r.sil, SIDE_X, 1100)
+    paste_center(im, emoji("🤔", 190).rotate(-8, Image.BICUBIC, expand=True), SIDE_X, 1090)
     for k, (dx, dy) in enumerate(((-55, 40), (60, 44), (0, 70))):
         paste_center(im, r.bush[k], SIDE_X + dx, 1250 + dy)
     big = ink(f"{N}/{N}?", 110, fill=(255, 255, 255), stroke=9, stroke_fill=RED)
