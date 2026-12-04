@@ -153,26 +153,34 @@ class VideoReader:
 
 
 class StillReader:
-    """A still image with a slow camera move and drawn rain."""
+    """A still image with a slow camera move (scene "move": zoom z=(from, to), centre c0 -> c1 as fractions of
+    the picture), a little handheld drift, and drawn rain ("drawrain": density, 0 for none)."""
 
-    def __init__(self, path, seed):
-        im = Image.open(path).convert("RGB")
-        s = max(W / im.width, H / im.height) * 1.12
-        self.im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-        r = random.Random(seed)
-        self.pan = (r.uniform(-1, 1), r.uniform(-1, 1))
-        self.rain = RainLayer(seed)
+    def __init__(self, path, sc, seed):
+        self.src = Image.open(path).convert("RGB")
+        self.s0 = max(W / self.src.width, H / self.src.height)
+        m = sc.get("move", {})
+        self.z = m.get("z", (1.0, 1.08))
+        self.c0 = m.get("c0", (0.5, 0.5))
+        self.c1 = m.get("c1", self.c0)
+        self.seed = seed
+        dens = sc.get("drawrain", 1.0)
+        self.rain = RainLayer(seed, int(260 * dens)) if dens > 0 else None
 
     def frame(self, i):
         t = i / FPS
         k = ease_in_out(clamp(t / (SLOT + XF)))
-        z = 1.0 + 0.09 * k
-        cw, ch = W / z, H / z                                # the window, in pixels of the scaled image
-        mx, my = (self.im.width - cw) / 2, (self.im.height - ch) / 2
-        x0 = mx + self.pan[0] * mx * 0.6 * (k - 0.5)
-        y0 = my + self.pan[1] * my * 0.6 * (k - 0.5)
-        fr = self.im.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch)).convert("RGBA")
-        self.rain.draw(fr, t)
+        z = self.z[0] + (self.z[1] - self.z[0]) * k
+        cw, ch = W / (self.s0 * z), H / (self.s0 * z)          # the window, in source pixels
+        sw, sh = self.src.size
+        cx = (self.c0[0] + (self.c1[0] - self.c0[0]) * k) * sw + 0.004 * sw * math.sin(t * 0.8 + self.seed)
+        cy = (self.c0[1] + (self.c1[1] - self.c0[1]) * k) * sh + 0.003 * sh * math.sin(t * 0.6 + 2 * self.seed)
+        x0 = min(max(cx - cw / 2, 0), sw - cw)
+        y0 = min(max(cy - ch / 2, 0), sh - ch)
+        fr = self.src.resize((W, H), Image.BICUBIC, box=(x0, y0, x0 + cw, y0 + ch))
+        if self.rain is not None:
+            fr = fr.convert("RGBA")
+            self.rain.draw(fr, t)
         return np.asarray(fr.convert("RGB"))
 
 
@@ -363,7 +371,7 @@ class Story:
     def reader(self, i):
         if i not in self.readers:
             src = self.sources[i]
-            self.readers[i] = StillReader(src[1], i) if isinstance(src, tuple) else VideoReader(src)
+            self.readers[i] = StillReader(src[1], SCENES[i], i) if isinstance(src, tuple) else VideoReader(src)
         return self.readers[i]
 
     def shot(self, i, t):
