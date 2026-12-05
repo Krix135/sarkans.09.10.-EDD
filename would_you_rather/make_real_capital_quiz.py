@@ -89,7 +89,7 @@ ROUNDS = [
      "Bonn was West Germany's capital until 1990", "📜", "Germany", "Bonn", "No! It's Berlin!", "🔥"),
     ("NLD", "NL", "THE NETHERLANDS", "AMSTERDAM", "THE HAGUE", True, "MEDIUM",
      "it is, but the government sits in The Hague", "🏛", "the Netherlands", "Amsterdam",
-     "Yes! It really is Amsterdam!", "🤯"),
+     "Yes! It's Amsterdam!", "🤯"),
     ("PAK", "PK", "PAKISTAN", "KARACHI", "ISLAMABAD", False, "MEDIUM",
      "Islamabad was built in the 1960s to be the capital", "🏗", "Pakistan", "Karachi", "No! It's Islamabad!",
      "😳"),
@@ -300,9 +300,11 @@ class Round(mv.Scene):
         if not self.last:
             self.sounds.append((self.dur - 0.3, mv.sfx_whoosh(0.4), 0.6))
         if tts:
+            v_a = tts.say(said, speed=1.12)
             self.voices.append((0.12, v_q))
-            self.voices.append((self.reveal + 0.08, tts.say(said, speed=1.12)))
-            if self.cta:
+            self.voices.append((self.reveal + 0.08, v_a))
+            if self.cta:                                     # the like call-out waits for the answer
+                self.cta_at = max(self.cta_at, 0.08 + len(v_a) / SR + 0.2)
                 self.voices.append((self.reveal + self.cta_at, tts.say(mc.CTA_LINE, speed=1.12)))
         if self.cta:
             self.cta_card = rounded_card(820, 196, 98, INK + (238,), outline=PINK + (255,), width=6)
