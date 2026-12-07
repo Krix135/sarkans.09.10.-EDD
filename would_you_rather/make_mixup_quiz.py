@@ -108,13 +108,14 @@ FIX_PHONEMES = [  # (what the phonemizer says, what it should say)
 
 class FixedTTS(mv.TTS):
     """Kokoro with a few pronunciations fixed at the phoneme level."""
+    fixes = FIX_PHONEMES
 
     def say(self, text, speed=1.04):
         from kokoro_onnx.tokenizer import Tokenizer
         text = mv.speakable(text)
         ph = Tokenizer().phonemize(text, self.lang)
         fixed = ph
-        for pat, rep in FIX_PHONEMES:
+        for pat, rep in self.fixes:
             fixed = re.sub(pat, rep, fixed)
         if fixed == ph:
             return super().say(text, speed)
