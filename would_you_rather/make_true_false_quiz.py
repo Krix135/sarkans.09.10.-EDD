@@ -114,6 +114,7 @@ ROUNDS = [
 ]
 N = len(ROUNDS)
 HOOK_LINE = rc.HOOK_LINE
+Q_SPEED = 1.15                   # how fast the statements are read (round 1: 1.2)
 
 
 def mix(a, b, k):
@@ -345,7 +346,7 @@ class Round(mv.Scene):
         line = r["q"]
         if self.first:
             line = f"{HOOK_LINE} True or false? {line}"
-        v_q = tts.say(line, speed=1.2 if self.first else 1.15) if tts else None
+        v_q = tts.say(line, speed=1.2 if self.first else Q_SPEED) if tts else None
         q_len = len(v_q) / SR if v_q is not None else (4.6 if self.first else 1.6)
         c0 = max(FLY_BEATS + 3, math.ceil((0.12 + q_len) / B) + 1)
         self.count_beats = [c0, c0 + 1, c0 + 2]
